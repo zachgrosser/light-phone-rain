@@ -64,8 +64,9 @@ class RadarTest {
     @Test
     fun timesAreToTheFiveMinutes() {
         // step 5 is 14:20 to 14:25
-        val rain = nowcast(forecast().withRadar(radar(5 to 0.1, 6 to 0.3, 7 to 0.1)), NOW)
-        assertEquals(Summary("Dry until 14:20", "Then rain until 14:35"), rain.summary(NOW, CET))
+        val words = outlook(forecast().withRadar(radar(5 to 0.1, 6 to 0.3, 7 to 0.1)), NOW, imperial = false)
+        assertEquals("Rain at 14:20", words.headline)
+        assertEquals("For 15 minutes. Dry until then.", words.detail)
     }
 
     @Test
@@ -85,8 +86,8 @@ class RadarTest {
     @Test
     fun aSpellThatShiftsALittleIsNotAlertedTwice() {
         val told = AlertState(NOW + 20 * MIN, NOW + 30 * MIN)
-        val shifted = Nowcast.Rain(NOW + 40 * MIN, NOW + 50 * MIN, Intensity.Light, raining = false)
-        assertIs<AlertAction.Save>(decideRainAlert(shifted, NOW, told, CET))
+        val shifted = Nowcast.Rain(NOW + 40 * MIN, NOW + 50 * MIN, Weather(Kind.Rain, Intensity.Light), raining = false)
+        assertIs<AlertAction.Save>(decideRainAlert(shifted, NOW, told, Notice("", "")))
     }
 
     @Test
@@ -98,9 +99,8 @@ class RadarTest {
     }
 
     @Test
-    fun barsCoverExactlyTwoHours() {
-        val bars = forecast().withRadar(radar()).barsFrom(NOW)
-        assertEquals(120 * MIN, bars.sumOf { it.lengthMs })
-        assertEquals(MIN, bars.first().lengthMs)
+    fun theKindOfWeatherComesFromOpenMeteo() {
+        val snow = forecast(quarterMm = 0.3).let { f -> f.copy(soon = f.soon.map { it.copy(kind = Kind.Snow) }) }
+        assertEquals(setOf(Kind.Snow), snow.withRadar(radar(5 to 0.1)).soon.map { it.kind }.toSet())
     }
 }

@@ -12,8 +12,8 @@ private const val WET_MM_IN_HOUR = 0.2
 
 // Smaller differences than these aren't worth mentioning.
 private const val NOTICEABLE_DEGREES_C = 1.5
-private const val NOTICEABLE_MM = 0.5
-private const val NOTICEABLE_RATIO = 1.5
+internal const val NOTICEABLE_MM = 0.5
+internal const val NOTICEABLE_RATIO = 1.5
 
 data class Spell(val startMs: Long, val endMs: Long)
 
@@ -84,7 +84,7 @@ fun Yesterday.comparison(imperial: Boolean): String? {
     return if (rain == null) temperature else "$temperature, with $rain"
 }
 
-private fun degrees(celsius: Double, imperial: Boolean): Int =
+internal fun degrees(celsius: Double, imperial: Boolean): Int =
     (if (imperial) celsius * 1.8 + 32 else celsius).roundToInt()
 
 private fun formatRain(mm: Double, imperial: Boolean): String =

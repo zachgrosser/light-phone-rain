@@ -16,7 +16,7 @@ import io.ktor.serialization.kotlinx.json.json
 import java.util.Locale
 import kotlinx.serialization.json.Json
 
-const val DRIZZLE_VERSION = "0.3.0"
+const val DRIZZLE_VERSION = "0.4.0"
 private const val USER_AGENT = "Drizzle/$DRIZZLE_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 
 class RateLimitedException : Exception("Open-Meteo asked us to slow down")
@@ -45,8 +45,8 @@ object OpenMeteo {
             val url = String.format(
                 Locale.ROOT,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
-                    "&minutely_15=precipitation&forecast_minutely_15=10" +
-                    "&hourly=precipitation,precipitation_probability,temperature_2m" +
+                    "&minutely_15=precipitation,weather_code&forecast_minutely_15=10" +
+                    "&hourly=precipitation,precipitation_probability,weather_code,temperature_2m" +
                     "&past_days=1&forecast_days=2&timezone=auto",
                 lat,
                 lon,

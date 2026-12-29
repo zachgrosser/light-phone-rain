@@ -7,7 +7,23 @@ import kotlinx.serialization.Serializable
 
 // Rain expected between startMs and endMs. chance is null when the source gives no probability.
 @Serializable
-data class Period(val startMs: Long, val endMs: Long, val mm: Double, val chance: Int? = null)
+data class Period(
+    val startMs: Long,
+    val endMs: Long,
+    val mm: Double,
+    val chance: Int? = null,
+    val kind: Kind = Kind.Rain,
+)
+
+enum class Kind { Rain, Snow, FreezingRain, Thunder }
+
+// WMO weather codes, as Open-Meteo uses them
+internal fun kindOf(weatherCode: Int?): Kind = when (weatherCode) {
+    56, 57, 66, 67 -> Kind.FreezingRain
+    71, 73, 75, 77, 85, 86 -> Kind.Snow
+    95, 96, 99 -> Kind.Thunder
+    else -> Kind.Rain
+}
 
 @Serializable
 data class Reading(val atMs: Long, val celsius: Double)
@@ -39,6 +55,7 @@ internal data class OpenMeteoSeries(
     val time: List<String> = emptyList(),
     val precipitation: List<Double?> = emptyList(),
     @SerialName("precipitation_probability") val precipitationProbability: List<Int?> = emptyList(),
+    @SerialName("weather_code") val weatherCode: List<Int?> = emptyList(),
     @SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
 )
 
@@ -51,7 +68,13 @@ internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, f
         return series.time.mapIndexedNotNull { i, time ->
             val mm = series.precipitation.getOrNull(i) ?: return@mapIndexedNotNull null
             val end = toMs(time)
-            Period(end - minutes * 60_000, end, mm, series.precipitationProbability.getOrNull(i))
+            Period(
+                startMs = end - minutes * 60_000,
+                endMs = end,
+                mm = mm,
+                chance = series.precipitationProbability.getOrNull(i),
+                kind = kindOf(series.weatherCode.getOrNull(i)),
+            )
         }
     }
     return Forecast(

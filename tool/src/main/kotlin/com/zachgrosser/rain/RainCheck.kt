@@ -41,10 +41,11 @@ private suspend fun checkRain(context: SealedLightContext) {
     val nowMs = System.currentTimeMillis()
     val forecast = fetchForecast(lat, lon, nowMs).getOrThrow()
     store.saveForecast(forecast)
-    val offset = forecast.utcOffsetSeconds
+    val outlook = outlook(forecast, nowMs, settings.imperial)
+    val notice = Notice(outlook.headline, outlook.detail)
 
     if (settings.rainAlerts) {
-        when (val action = decideRainAlert(nowcast(forecast, nowMs), nowMs, store.alertState(), offset)) {
+        when (val action = decideRainAlert(nowcast(forecast, nowMs), nowMs, store.alertState(), notice)) {
             is AlertAction.Post -> {
                 notifications.show(action.notice)
                 store.saveAlertState(action.state)
@@ -61,10 +62,9 @@ private suspend fun checkRain(context: SealedLightContext) {
     val now = LocalDateTime.now(ZoneId.systemDefault())
     if (morningDue(now, settings.morningTime, store.lastMorning())) {
         store.saveLastMorning(now.toLocalDate())
-        val outlook = dayOutlook(forecast, nowMs)
         // a rain alert that is already showing says more than the morning summary
-        if (outlook is DayOutlook.Rain && store.alertState().startMs == null) {
-            notifications.show(outlook.notice(offset))
+        if (outlook.rainPossible && store.alertState().startMs == null) {
+            notifications.show(notice)
         }
     }
 }

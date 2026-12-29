@@ -36,5 +36,12 @@ fun Forecast.withRadar(radar: List<Period>): Forecast {
             it.copy(startMs = radarEnd, mm = it.mm * share)
         }
     }
-    return copy(soon = radar + rest, fromRadar = true)
+    // the radar sees how much falls, not what
+    val typed = radar.map { step ->
+        val same = soon.firstOrNull { step.startMs in it.startMs until it.endMs }
+            ?: hours.firstOrNull { step.startMs in it.startMs until it.endMs }
+            ?: soon.firstOrNull()
+        step.copy(kind = same?.kind ?: Kind.Rain)
+    }
+    return copy(soon = typed + rest, fromRadar = true)
 }
