@@ -42,7 +42,11 @@ KNMI_API_KEY=... venv/bin/python server.py
 
 ## Install on the Pi
 
-Copy this folder to the Pi and run `sudo ./install.sh` there. It asks for the KNMI key the first time and keeps it in `/etc/drizzle-radar.env`, which only root can read. Run it again to update.
+```bash
+./deploy.sh pi@pi.hole
+```
+
+This copies the server to the Pi and installs it there. Run it again to update. The KNMI key comes from `~/.config/drizzle/knmi.env` on your computer (`KNMI_API_KEY=...`), or the installer asks for it. On the Pi it's kept in `/etc/drizzle-radar.env`, which only root can read.
 
 It runs as a systemd service, `drizzle-radar`, that starts with the Pi. It only listens on the Pi itself, so nothing on the network can reach it without a tunnel. If the Pi runs out of memory, this stops before Pi-hole does.
 

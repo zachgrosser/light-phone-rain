@@ -13,6 +13,12 @@ if ! python3 -c 'import ensurepip, venv' 2>/dev/null; then
   apt-get install -y python3-venv
 fi
 
+# deploy.sh puts the key here
+if [ -s knmi.env ]; then
+  install -m 600 -o root -g root knmi.env "$KEY_FILE"
+  rm -f knmi.env
+fi
+
 if [ ! -s "$KEY_FILE" ]; then
   read -rsp "Paste the KNMI key (it won't show), then press Return: " key
   echo
