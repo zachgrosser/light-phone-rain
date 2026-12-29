@@ -136,7 +136,7 @@ fun ChartContent(forecast: Forecast, nowMs: Long, imperial: Boolean, scroll: Scr
                 }
             }
             LightText(
-                text = if (scroll.value == 0 && scroll.maxValue > 0) {
+                text = if (fromMs == nowMs && endMs > toMs) {
                     "Turn the wheel or drag to look further ahead"
                 } else {
                     "Updated ${formatTime(forecast.fetchedAtMs, offset)}" + if (forecast.fromRadar) ", KNMI radar" else ""

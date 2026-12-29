@@ -144,6 +144,8 @@ class WordsTest {
         assertEquals("Freezing rain at 15:00", headline(Kind.FreezingRain, 0.5))
         assertEquals("Thunderstorm at 15:00", headline(Kind.Thunder, 0.5))
         assertEquals("Mostly dry today", headline(Kind.Rain, 0.3))
+        val later = forecast(now, today = mapOf(18 to 5.0)).with(Kind.Thunder)
+        assertEquals("Then a thunderstorm until 19:00, up to 10°", outlook(later, now, imperial = false).detail)
     }
 
     @Test

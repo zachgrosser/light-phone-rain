@@ -75,11 +75,12 @@ fun Yesterday.comparison(imperial: Boolean): String? {
     }
     val before = day.mm
     val now = today.mm
+    val falling = if ((day.hours + today.hours).weather().kind == Kind.Snow) "snow" else "rain"
     val rain = when {
         before < NOTICEABLE_MM && now < NOTICEABLE_MM -> null
-        now - before >= NOTICEABLE_MM && now >= before * NOTICEABLE_RATIO -> "more rain"
-        before - now >= NOTICEABLE_MM && before >= now * NOTICEABLE_RATIO -> "less rain"
-        else -> "about as much rain"
+        now - before >= NOTICEABLE_MM && now >= before * NOTICEABLE_RATIO -> "more $falling"
+        before - now >= NOTICEABLE_MM && before >= now * NOTICEABLE_RATIO -> "less $falling"
+        else -> "about as much $falling"
     }
     return if (rain == null) temperature else "$temperature, with $rain"
 }

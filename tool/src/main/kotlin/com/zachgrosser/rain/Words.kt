@@ -93,7 +93,7 @@ fun outlook(forecast: Forecast, nowMs: Long, imperial: Boolean): Outlook {
             val today = if (evening) "tonight" else "today"
             when {
                 next != null -> {
-                    val label = next.weather.label.lowercase()
+                    val label = if (next.weather.kind == Kind.Thunder) "a thunderstorm" else next.weather.label.lowercase()
                     val start = if (next.startMs >= windowEnd) forecast.hour(next.startMs) else time(windowEnd)
                     val end = if (next.endMs >= horizon) "" else " until ${forecast.hour(next.endMs)}"
                     Outlook("Dry until $start", withHigh("Then $label$end"), true)
