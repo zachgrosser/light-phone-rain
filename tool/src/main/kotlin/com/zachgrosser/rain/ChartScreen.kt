@@ -47,7 +47,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlinx.coroutines.channels.Channel
 
@@ -228,9 +227,8 @@ private fun Chart(
                 }
             }
             kinds.filter { it.first == Kind.Thunder }.forEach { (_, from, to) ->
-                val middle = x((from + to) / 2)
-                val nearest = across.indices.minBy { abs(across[it] - middle) }
-                bolt(colors.content, Offset(middle, down[nearest] - 8.dp.toPx()))
+                val peak = across.indices.filter { across[it] in x(from)..x(to) }.minByOrNull { down[it] }
+                peak?.let { bolt(colors.content, Offset(across[it], down[it] - 8.dp.toPx())) }
             }
             drawPath(curve, colors.content, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawLine(colors.content, Offset(0f, size.height), Offset(size.width, size.height), line)
