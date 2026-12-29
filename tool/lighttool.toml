@@ -3,7 +3,11 @@ id = "com.zachgrosser.rain"
 label = "Drizzle"
 versionCode = 1
 versionName = "0.1.0"
-permissions = ["android.permission.INTERNET"]
+permissions = [
+  "android.permission.INTERNET",
+  "android.permission.ACCESS_COARSE_LOCATION",
+  "android.permission.POST_NOTIFICATIONS",
+]
 capabilities = []
 # for the LightOS emulator, use the line below and build with -DlightSdk.allowAltServerPackage=true
 # serverPackage = "com.thelightphone.sdk.emulator"
