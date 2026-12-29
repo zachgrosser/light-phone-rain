@@ -1,0 +1,34 @@
+[Unit]
+Description=Rain radar for Drizzle
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/opt/drizzle-radar/venv/bin/python -B /opt/drizzle-radar/server.py
+EnvironmentFile=/etc/drizzle-radar.env
+Restart=always
+RestartSec=30
+
+# Pi-hole comes first on this Pi: if memory runs short, this is what gets stopped.
+MemoryMax=400M
+LimitDATA=800M
+OOMScoreAdjust=900
+Nice=10
+CPUQuota=100%
+
+# No access to anything else on the Pi.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
