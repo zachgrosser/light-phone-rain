@@ -30,7 +30,7 @@ GET /v1/nowcast?lat=52.37&lon=4.90
 
 ## Privacy
 
-Requests hold a rounded location. They're answered from memory and never logged or saved.
+Requests hold a rounded location. They're answered from memory and the server never logs or saves them. With the tunnel, they pass through Cloudflare, which can see the address and the location in a request.
 
 ## Try it on a computer
 
@@ -53,5 +53,15 @@ It runs as a systemd service, `drizzle-radar`, that starts with the Pi. It only 
 ```bash
 journalctl -u drizzle-radar -n 20
 ```
+
+## Give it a public address
+
+The domain has to be on Cloudflare (the free plan is enough). Then:
+
+```bash
+./deploy.sh --tunnel rain.example.com
+```
+
+It prints a link to approve in a browser once. This sets up a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) as a second service, `drizzle-tunnel`. The Pi connects out to Cloudflare, so no port is opened on the router and the home's IP address stays hidden. Only `/v1/nowcast` and `/health` can be reached.
 
 Radar data: Source KNMI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -1,0 +1,29 @@
+[Unit]
+Description=Cloudflare tunnel to Drizzle's rain radar
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env cloudflared --no-autoupdate --config /etc/drizzle-tunnel/config.yml tunnel run --credentials-file ${CREDENTIALS_DIRECTORY}/tunnel.json
+LoadCredential=tunnel.json:/etc/drizzle-tunnel/tunnel.json
+Restart=always
+RestartSec=10
+
+MemoryMax=300M
+OOMScoreAdjust=800
+Nice=10
+
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
