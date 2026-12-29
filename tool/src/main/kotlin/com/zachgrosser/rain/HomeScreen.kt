@@ -38,8 +38,15 @@ import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.LightTopBar
+import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
+import com.thelightphone.sdk.ui.lightClickable
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -48,6 +55,8 @@ import kotlinx.coroutines.launch
 private const val REFRESH_AFTER_MS = 5 * 60_000L
 
 data class HomeState(
+    // null is wherever the user is
+    val place: Place? = null,
     val forecast: Forecast? = null,
     val loading: Boolean = true,
     val problem: String? = null,
@@ -60,14 +69,28 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
     // so a "no" isn't asked again every time the screen shows
     var askedForNotifications = false
 
+    private var refreshing: Job? = null
+
     init {
-        viewModelScope.launch { _state.update { it.copy(forecast = store.forecast()) } }
+        viewModelScope.launch {
+            val saved = store.forecast()
+            _state.update { if (it.place == null && it.forecast == null) it.copy(forecast = saved) else it }
+        }
+    }
+
+    // The screen refreshes whenever it shows, so this only has to switch.
+    fun select(place: Place?) {
+        if (place != _state.value.place) _state.value = HomeState(place = place)
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            _state.update { it.copy(loading = true) }
-            val location = store.findLocation()
+        refreshing?.cancel()
+        refreshing = viewModelScope.launch {
+            val chosen = _state.value.place
+            if (chosen != null && chosen !in store.places.first()) select(null)
+            val place = _state.value.place
+            _state.update { it.copy(loading = true, problem = null) }
+            val location = if (place == null) store.findLocation() else place.latitude to place.longitude
             val cached = _state.value.forecast
             val samePlace = cached != null && location != null &&
                 cached.latitude == OpenMeteo.round(location.first) &&
@@ -87,19 +110,14 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
                 }
                 return@launch
             }
-            OpenMeteo.fetch(location.first, location.second)
+            val result = OpenMeteo.fetch(location.first, location.second)
+            ensureActive()
+            result
                 .onSuccess { forecast ->
-                    store.saveForecast(forecast)
-                    _state.update { HomeState(forecast = forecast, loading = false) }
+                    if (place == null) store.saveForecast(forecast)
+                    _state.value = HomeState(place = place, forecast = forecast, loading = false)
                 }
-                .onFailure { error ->
-                    val problem = if (error is RateLimitedException) {
-                        "Open-Meteo is busy. Try again later."
-                    } else {
-                        "No connection. Connect to Wi-Fi or mobile data to update."
-                    }
-                    _state.update { it.copy(loading = false, problem = problem) }
-                }
+                .onFailure { error -> _state.update { it.copy(loading = false, problem = problemText(error)) } }
         }
     }
 }
@@ -138,7 +156,16 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
         }
 
         DrizzleTheme {
-            HomeContent(state = state, onSettings = { navigateTo({ SettingsScreen(it) }) })
+            val imperial = settings?.imperial ?: false
+            HomeContent(
+                state = state,
+                imperial = imperial,
+                onPlaces = { navigateTo({ PlacesScreen(it) }) { choice -> viewModel.select(choice.place) } },
+                onYesterday = { yesterday, offset ->
+                    navigateTo({ YesterdayScreen(it, yesterday, offset, imperial) })
+                },
+                onSettings = { navigateTo({ SettingsScreen(it) }) },
+            )
         }
     }
 }
@@ -147,7 +174,13 @@ private suspend fun granted(permission: String): Boolean =
     checkPermission(permission).getOrNull()?.permissionResult == LightServiceMethod.GetPermission.Result.Granted
 
 @Composable
-fun HomeContent(state: HomeState, onSettings: () -> Unit) {
+fun HomeContent(
+    state: HomeState,
+    imperial: Boolean,
+    onPlaces: () -> Unit,
+    onYesterday: (Yesterday, Int) -> Unit,
+    onSettings: () -> Unit,
+) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -158,6 +191,12 @@ fun HomeContent(state: HomeState, onSettings: () -> Unit) {
     val unit = 1f.gridUnitsAsDp()
     Column(modifier = Modifier.fillMaxSize()) {
         LightTopBar(
+            leftButton = LightBarButton.LightIcon(
+                icon = LightIcons.LIST,
+                onClick = onPlaces,
+                contentDescription = "Places",
+            ),
+            center = LightTopBarCenter.Text(state.place?.name ?: "Here", onClick = onPlaces),
             rightButton = LightBarButton.LightIcon(
                 icon = LightIcons.SETTINGS,
                 onClick = onSettings,
@@ -180,7 +219,18 @@ fun HomeContent(state: HomeState, onSettings: () -> Unit) {
             LightText(text = "Next 2 hours", variant = LightTextVariant.Detail, lighten = true)
             LightText(text = soon.headline, variant = LightTextVariant.Heading)
             soon.detail?.let { LightText(text = it, variant = LightTextVariant.Copy) }
-            RainBars(forecast, nowMs, modifier = Modifier.padding(top = unit))
+            val slots = forecast.quarterHours
+                .filter { it.endMs > nowMs }
+                .sortedBy { it.startMs }
+                .take((NOWCAST_WINDOW_MS / (15 * 60_000)).toInt())
+            if (slots.isNotEmpty()) {
+                RainBars(
+                    mmPerHour = slots.map { it.mm * 4 },
+                    from = "Now",
+                    to = formatTime(slots.last().endMs, offset),
+                    modifier = Modifier.padding(top = unit),
+                )
+            }
 
             val today = dayOutlook(forecast, nowMs).summary(offset)
             LightText(
@@ -192,9 +242,29 @@ fun HomeContent(state: HomeState, onSettings: () -> Unit) {
             LightText(text = today.headline, variant = LightTextVariant.Copy)
             today.detail?.let { LightText(text = it, variant = LightTextVariant.Detail) }
 
+            yesterday(forecast, nowMs)?.let { yesterday ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .lightClickable { onYesterday(yesterday, offset) }
+                        .padding(top = unit),
+                ) {
+                    LightText(text = "Yesterday", variant = LightTextVariant.Detail, lighten = true)
+                    LightText(
+                        text = yesterday.day.rainSummary(offset, imperial).headline,
+                        variant = LightTextVariant.Copy,
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.weight(1f))
-            val footer = state.problem
-                ?: if (state.loading) "Updating…" else "Updated ${formatTime(forecast.fetchedAtMs, offset)}"
+            val phoneOffset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(nowMs)).totalSeconds
+            val footer = when {
+                state.problem != null -> state.problem
+                state.loading -> "Updating…"
+                state.place != null && offset != phoneOffset -> "It's ${formatTime(nowMs, offset)} there"
+                else -> "Updated ${formatTime(forecast.fetchedAtMs, offset)}"
+            }
             LightText(
                 text = footer,
                 variant = LightTextVariant.Detail,
@@ -205,30 +275,23 @@ fun HomeContent(state: HomeState, onSettings: () -> Unit) {
     }
 }
 
-// One bar per 15 minutes; a full bar is heavy rain.
+// A full bar is heavy rain.
 @Composable
-private fun RainBars(forecast: Forecast, nowMs: Long, modifier: Modifier = Modifier) {
-    val slots = forecast.quarterHours
-        .filter { it.endMs > nowMs }
-        .sortedBy { it.startMs }
-        .take((NOWCAST_WINDOW_MS / (15 * 60_000)).toInt())
-    if (slots.isEmpty()) return
+fun RainBars(mmPerHour: List<Double>, from: String, to: String, modifier: Modifier = Modifier) {
     val color = LightThemeTokens.colors.content
-    val offset = forecast.utcOffsetSeconds
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (mmPerHour.size > 12) 2.dp else 4.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            slots.forEach { slot ->
-                val fraction = (slot.mm * 4 / 8.0).coerceIn(0.0, 1.0).toFloat()
+            mmPerHour.forEach { mm ->
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(fraction)
+                        .fillMaxHeight((mm / 8.0).coerceIn(0.0, 1.0).toFloat())
                         .background(color),
                 )
             }
@@ -240,12 +303,8 @@ private fun RainBars(forecast: Forecast, nowMs: Long, modifier: Modifier = Modif
                 .background(color),
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            LightText(text = "Now", variant = LightTextVariant.Detail, lighten = true)
-            LightText(
-                text = formatTime(slots.last().endMs, offset),
-                variant = LightTextVariant.Detail,
-                lighten = true,
-            )
+            LightText(text = from, variant = LightTextVariant.Detail, lighten = true)
+            LightText(text = to, variant = LightTextVariant.Detail, lighten = true)
         }
     }
 }

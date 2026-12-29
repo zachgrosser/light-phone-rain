@@ -7,6 +7,8 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
@@ -14,10 +16,16 @@ import io.ktor.serialization.kotlinx.json.json
 import java.util.Locale
 import kotlinx.serialization.json.Json
 
-const val DRIZZLE_VERSION = "0.1.0"
+const val DRIZZLE_VERSION = "0.2.0"
 private const val USER_AGENT = "Drizzle/$DRIZZLE_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 
 class RateLimitedException : Exception("Open-Meteo asked us to slow down")
+
+fun problemText(error: Throwable): String = if (error is RateLimitedException) {
+    "Open-Meteo is busy. Try again later."
+} else {
+    "No connection. Connect to Wi-Fi or mobile data and try again."
+}
 
 object OpenMeteo {
     private val client by lazy {
@@ -38,13 +46,25 @@ object OpenMeteo {
                 Locale.ROOT,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
                     "&minutely_15=precipitation&forecast_minutely_15=10" +
-                    "&hourly=precipitation,precipitation_probability&forecast_days=2&timezone=auto",
+                    "&hourly=precipitation,precipitation_probability,temperature_2m" +
+                    "&past_days=1&forecast_days=2&timezone=auto",
                 lat,
                 lon,
             )
-            val response = client.get(url)
-            if (response.status == HttpStatusCode.TooManyRequests) throw RateLimitedException()
-            check(response.status.isSuccess()) { "Open-Meteo HTTP ${response.status.value}" }
-            response.body<OpenMeteoResponse>().toForecast(lat, lon, nowMs)
+            client.get(url).orThrow().body<OpenMeteoResponse>().toForecast(lat, lon, nowMs)
         }
+
+    suspend fun searchPlaces(query: String): Result<List<Place>> = runCatching {
+        client.get("https://geocoding-api.open-meteo.com/v1/search") {
+            parameter("name", query)
+            parameter("count", 10)
+            parameter("language", "en")
+        }.orThrow().body<GeocodingResponse>().toPlaces()
+    }
+
+    private fun HttpResponse.orThrow(): HttpResponse {
+        if (status == HttpStatusCode.TooManyRequests) throw RateLimitedException()
+        check(status.isSuccess()) { "Open-Meteo HTTP ${status.value}" }
+        return this
+    }
 }

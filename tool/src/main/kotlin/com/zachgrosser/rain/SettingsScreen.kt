@@ -49,7 +49,7 @@ fun DrizzleTheme(content: @Composable () -> Unit) {
     }
 }
 
-private fun backButton(onClick: () -> Unit) = LightBarButton.LightIcon(
+fun backButton(onClick: () -> Unit) = LightBarButton.LightIcon(
     icon = LightIcons.BACK,
     onClick = onClick,
     contentDescription = "Back",
@@ -72,6 +72,10 @@ class SettingsViewModel(private val store: Store) : LightViewModel<Unit>() {
 
     fun setRainAlerts(on: Boolean) {
         viewModelScope.launch { store.setRainAlerts(on) }
+    }
+
+    fun setImperial(on: Boolean) {
+        viewModelScope.launch { store.setImperial(on) }
     }
 
     fun setMorningTime(time: LocalTime?) {
@@ -102,6 +106,11 @@ class SettingsScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Se
                         choice?.let { viewModel.setMorningTime(MORNING_CHOICES[it]) }
                     }
                 },
+                onUnits = {
+                    navigateTo({ ChoiceScreen(it, "Units", UNIT_CHOICES) }) { choice ->
+                        choice?.let { viewModel.setImperial(it == 1) }
+                    }
+                },
                 onAbout = { navigateTo({ AboutScreen(it) }) },
             )
         }
@@ -114,6 +123,7 @@ fun SettingsContent(
     onBack: () -> Unit,
     onRainAlerts: () -> Unit,
     onMorning: () -> Unit,
+    onUnits: () -> Unit,
     onAbout: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -125,6 +135,7 @@ fun SettingsContent(
         Column(modifier = Modifier.padding(horizontal = 1f.gridUnitsAsDp())) {
             SettingRow("Rain alerts", if (settings.rainAlerts) "On" else "Off", onRainAlerts)
             SettingRow("Morning forecast", morningLabel(settings.morningTime), onMorning)
+            SettingRow("Units", UNIT_CHOICES[if (settings.imperial) 1 else 0], onUnits)
             SettingRow(null, "About", onAbout)
         }
     }
@@ -215,12 +226,17 @@ fun AboutContent(onBack: () -> Unit) {
 }
 
 private val ABOUT: List<Pair<String?, String>> = listOf(
-    null to "Drizzle tells you when rain is on the way where you are.",
+    null to "Drizzle tells you when rain is on the way, and what the weather did yesterday.",
     "Forecasts" to "Weather data by Open-Meteo.com (https://open-meteo.com), under the Creative Commons " +
         "Attribution 4.0 license (CC BY 4.0). Open-Meteo uses forecasts from national weather services, " +
         "such as KNMI in the Netherlands and DWD in Germany, and picks the most detailed one for where you are.\n\n" +
         "The 15-minute forecast is most detailed in Europe and North America. Elsewhere it's worked out " +
         "from hourly forecasts.",
+    "Yesterday" to "Yesterday's weather is worked out by the same weather models, so it's a close estimate, " +
+        "not a measurement.",
+    "Places" to "Place names come from GeoNames (https://www.geonames.org), under CC BY 4.0, through Open-Meteo. " +
+        "What you search for is sent to Open-Meteo. Your places are saved on this phone. Alerts are only for " +
+        "where you are.",
     "Location" to "Drizzle uses the location set on your Light dashboard, or the phone's location if " +
         "there isn't one. It's rounded to about a kilometre and only sent to Open-Meteo.",
     "Alerts" to "Drizzle checks about every 15 minutes, and the phone may wait longer to save battery, " +

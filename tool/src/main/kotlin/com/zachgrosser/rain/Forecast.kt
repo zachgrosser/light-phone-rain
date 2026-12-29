@@ -10,6 +10,9 @@ import kotlinx.serialization.Serializable
 data class Period(val startMs: Long, val endMs: Long, val mm: Double, val chance: Int? = null)
 
 @Serializable
+data class Reading(val atMs: Long, val celsius: Double)
+
+@Serializable
 data class Forecast(
     val fetchedAtMs: Long,
     val latitude: Double,
@@ -17,7 +20,9 @@ data class Forecast(
     // the forecast location's offset from UTC, for showing times
     val utcOffsetSeconds: Int,
     val quarterHours: List<Period>,
+    // from the start of yesterday to the end of tomorrow
     val hours: List<Period>,
+    val temperatures: List<Reading> = emptyList(),
 )
 
 @Serializable
@@ -32,16 +37,18 @@ internal data class OpenMeteoSeries(
     val time: List<String> = emptyList(),
     val precipitation: List<Double?> = emptyList(),
     @SerialName("precipitation_probability") val precipitationProbability: List<Int?> = emptyList(),
+    @SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
 )
 
-// Open-Meteo stamps each value with the end of the period it covers.
+// Open-Meteo stamps rain with the end of the period it covers. Temperatures are for the exact time.
 internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, fetchedAtMs: Long): Forecast {
     val offset = ZoneOffset.ofTotalSeconds(utcOffsetSeconds)
+    fun toMs(time: String) = LocalDateTime.parse(time).toInstant(offset).toEpochMilli()
     fun OpenMeteoSeries?.periods(minutes: Long): List<Period> {
         val series = this ?: return emptyList()
         return series.time.mapIndexedNotNull { i, time ->
             val mm = series.precipitation.getOrNull(i) ?: return@mapIndexedNotNull null
-            val end = LocalDateTime.parse(time).toInstant(offset).toEpochMilli()
+            val end = toMs(time)
             Period(end - minutes * 60_000, end, mm, series.precipitationProbability.getOrNull(i))
         }
     }
@@ -52,5 +59,8 @@ internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, f
         utcOffsetSeconds = utcOffsetSeconds,
         quarterHours = minutely15.periods(15),
         hours = hourly.periods(60),
+        temperatures = hourly?.let { series ->
+            series.time.zip(series.temperature) { time, celsius -> celsius?.let { Reading(toMs(time), it) } }
+        }.orEmpty().filterNotNull(),
     )
 }

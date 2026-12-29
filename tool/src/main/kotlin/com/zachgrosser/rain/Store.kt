@@ -17,12 +17,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
-data class Settings(val rainAlerts: Boolean, val morningTime: LocalTime?) {
+data class Settings(val rainAlerts: Boolean, val morningTime: LocalTime?, val imperial: Boolean) {
     val anyAlerts get() = rainAlerts || morningTime != null
 }
 
 val MORNING_CHOICES: List<LocalTime?> = listOf(null) +
     (12..19).map { LocalTime.of(it / 2, (it % 2) * 30) }
+
+val UNIT_CHOICES = listOf("°C and mm", "°F and inches")
 
 fun morningLabel(time: LocalTime?): String = time?.toString() ?: "Off"
 
@@ -37,6 +39,8 @@ class Store(private val dataStore: DataStore<Preferences>) {
         val alertState = stringPreferencesKey("alert_state")
         val rainAlerts = booleanPreferencesKey("rain_alerts")
         val morningMinutes = intPreferencesKey("morning_minutes")
+        val imperial = booleanPreferencesKey("imperial")
+        val places = stringPreferencesKey("places")
         val lastMorning = stringPreferencesKey("last_morning")
     }
 
@@ -51,10 +55,24 @@ class Store(private val dataStore: DataStore<Preferences>) {
                 MORNING_OFF -> null
                 else -> LocalTime.of(minutes / 60, minutes % 60)
             },
+            imperial = prefs[Keys.imperial] ?: false,
         )
     }
 
     suspend fun setRainAlerts(on: Boolean) = dataStore.edit { it[Keys.rainAlerts] = on }
+
+    suspend fun setImperial(on: Boolean) = dataStore.edit { it[Keys.imperial] = on }
+
+    val places: Flow<List<Place>> = dataStore.data.map(::readPlaces)
+
+    private fun readPlaces(prefs: Preferences): List<Place> =
+        prefs[Keys.places]?.let { runCatching { json.decodeFromString<List<Place>>(it) }.getOrNull() }.orEmpty()
+
+    suspend fun addPlace(place: Place) =
+        dataStore.edit { it[Keys.places] = json.encodeToString(readPlaces(it).plusPlace(place)) }
+
+    suspend fun removePlace(place: Place) =
+        dataStore.edit { it[Keys.places] = json.encodeToString(readPlaces(it).minusPlace(place)) }
 
     suspend fun setMorningTime(time: LocalTime?) =
         dataStore.edit { it[Keys.morningMinutes] = time?.let { t -> t.hour * 60 + t.minute } ?: MORNING_OFF }
