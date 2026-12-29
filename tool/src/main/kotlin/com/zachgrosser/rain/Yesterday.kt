@@ -8,7 +8,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // Less than this in an hour is a few drops, not rain.
-private const val WET_MM_PER_HOUR = 0.2
+private const val WET_MM_IN_HOUR = 0.2
 
 // Smaller differences than these aren't worth mentioning.
 private const val NOTICEABLE_DEGREES_C = 1.5
@@ -19,7 +19,7 @@ data class Spell(val startMs: Long, val endMs: Long)
 
 data class Day(val hours: List<Period>, val lowC: Double, val highC: Double) {
     val mm: Double get() = hours.sumOf { it.mm }
-    val spells: List<Spell> get() = hours.filter { it.mm >= WET_MM_PER_HOUR }.fold(emptyList()) { spells, hour ->
+    val spells: List<Spell> get() = hours.filter { it.mm >= WET_MM_IN_HOUR }.fold(emptyList()) { spells, hour ->
         val last = spells.lastOrNull()
         if (last?.endMs == hour.startMs) spells.dropLast(1) + last.copy(endMs = hour.endMs)
         else spells + Spell(hour.startMs, hour.endMs)
@@ -46,8 +46,8 @@ private fun Forecast.day(date: LocalDate): Day? {
 
 fun Day.rainSummary(utcOffsetSeconds: Int, imperial: Boolean): Summary {
     val spells = spells
-    val wetHours = hours.count { it.mm >= WET_MM_PER_HOUR }
-    if (wetHours == 0) return Summary(if (mm < WET_MM_PER_HOUR) "Dry" else "Barely any rain", null)
+    val wetHours = hours.count { it.mm >= WET_MM_IN_HOUR }
+    if (wetHours == 0) return Summary(if (mm < WET_MM_IN_HOUR) "Dry" else "Barely any rain", null)
     val range = "${formatTime(spells.first().startMs, utcOffsetSeconds)}–${formatTime(spells.last().endMs, utcOffsetSeconds)}"
     val headline = when {
         wetHours == hours.size -> "Rain all day"

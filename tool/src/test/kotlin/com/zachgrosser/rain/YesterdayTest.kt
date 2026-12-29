@@ -88,7 +88,7 @@ class YesterdayTest {
 
     @Test
     fun aForecastSavedByAnOlderVersionStillOpens() {
-        val old = """{"fetchedAtMs":1,"latitude":52.37,"longitude":4.9,"utcOffsetSeconds":3600,"quarterHours":[],"hours":[]}"""
+        val old = """{"fetchedAtMs":1,"latitude":52.37,"longitude":4.9,"utcOffsetSeconds":3600,"soon":[],"hours":[]}"""
         assertNull(yesterday(Json.decodeFromString<Forecast>(old), NOW))
     }
 }

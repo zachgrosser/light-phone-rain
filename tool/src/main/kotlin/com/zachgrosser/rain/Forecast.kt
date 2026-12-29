@@ -19,10 +19,12 @@ data class Forecast(
     val longitude: Double,
     // the forecast location's offset from UTC, for showing times
     val utcOffsetSeconds: Int,
-    val quarterHours: List<Period>,
+    // the next couple of hours, in steps of 5 minutes (radar) or 15
+    val soon: List<Period>,
     // from the start of yesterday to the end of tomorrow
     val hours: List<Period>,
     val temperatures: List<Reading> = emptyList(),
+    val fromRadar: Boolean = false,
 )
 
 @Serializable
@@ -57,7 +59,7 @@ internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, f
         latitude = latitude,
         longitude = longitude,
         utcOffsetSeconds = utcOffsetSeconds,
-        quarterHours = minutely15.periods(15),
+        soon = minutely15.periods(15),
         hours = hourly.periods(60),
         temperatures = hourly?.let { series ->
             series.time.zip(series.temperature) { time, celsius -> celsius?.let { Reading(toMs(time), it) } }

@@ -110,7 +110,7 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
                 }
                 return@launch
             }
-            val result = OpenMeteo.fetch(location.first, location.second)
+            val result = fetchForecast(location.first, location.second)
             ensureActive()
             result
                 .onSuccess { forecast ->
@@ -219,15 +219,12 @@ fun HomeContent(
             LightText(text = "Next 2 hours", variant = LightTextVariant.Detail, lighten = true)
             LightText(text = soon.headline, variant = LightTextVariant.Heading)
             soon.detail?.let { LightText(text = it, variant = LightTextVariant.Copy) }
-            val slots = forecast.quarterHours
-                .filter { it.endMs > nowMs }
-                .sortedBy { it.startMs }
-                .take((NOWCAST_WINDOW_MS / (15 * 60_000)).toInt())
-            if (slots.isNotEmpty()) {
+            val bars = forecast.barsFrom(nowMs)
+            if (bars.isNotEmpty()) {
                 RainBars(
-                    mmPerHour = slots.map { it.mm * 4 },
+                    bars = bars,
                     from = "Now",
-                    to = formatTime(slots.last().endMs, offset),
+                    to = formatTime(nowMs + bars.sumOf { it.lengthMs }, offset),
                     modifier = Modifier.padding(top = unit),
                 )
             }
@@ -263,7 +260,7 @@ fun HomeContent(
                 state.problem != null -> state.problem
                 state.loading -> "Updating…"
                 state.place != null && offset != phoneOffset -> "It's ${formatTime(nowMs, offset)} there"
-                else -> "Updated ${formatTime(forecast.fetchedAtMs, offset)}"
+                else -> "Updated ${formatTime(forecast.fetchedAtMs, offset)}" + if (forecast.fromRadar) ", KNMI radar" else ""
             }
             LightText(
                 text = footer,
@@ -277,21 +274,21 @@ fun HomeContent(
 
 // A full bar is heavy rain.
 @Composable
-fun RainBars(mmPerHour: List<Double>, from: String, to: String, modifier: Modifier = Modifier) {
+fun RainBars(bars: List<Bar>, from: String, to: String, modifier: Modifier = Modifier) {
     val color = LightThemeTokens.colors.content
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (mmPerHour.size > 12) 2.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (bars.size > 12) 2.dp else 4.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            mmPerHour.forEach { mm ->
+            bars.forEach { bar ->
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight((mm / 8.0).coerceIn(0.0, 1.0).toFloat())
+                        .weight(bar.lengthMs.toFloat())
+                        .fillMaxHeight((bar.mmPerHour / 8.0).coerceIn(0.0, 1.0).toFloat())
                         .background(color),
                 )
             }

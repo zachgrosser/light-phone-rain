@@ -39,7 +39,7 @@ class RainTest {
         """
         val parsed = Json { ignoreUnknownKeys = true }.decodeFromString<OpenMeteoResponse>(body)
             .toForecast(52.37, 4.9, NOW)
-        assertEquals(Period(NOW, NOW + 15 * MIN, 0.3, null), parsed.quarterHours.single())
+        assertEquals(Period(NOW, NOW + 15 * MIN, 0.3, null), parsed.soon.single())
         assertEquals(Period(NOW, NOW + 60 * MIN, 1.0, 70), parsed.hours.single())
     }
 

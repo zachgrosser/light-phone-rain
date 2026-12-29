@@ -39,7 +39,7 @@ private suspend fun checkRain(context: SealedLightContext) {
     if (!notifications.canPostNotifications()) return
     val (lat, lon) = store.findLocation() ?: return
     val nowMs = System.currentTimeMillis()
-    val forecast = OpenMeteo.fetch(lat, lon, nowMs).getOrThrow()
+    val forecast = fetchForecast(lat, lon, nowMs).getOrThrow()
     store.saveForecast(forecast)
     val offset = forecast.utcOffsetSeconds
 

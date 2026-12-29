@@ -43,7 +43,7 @@ fun YesterdayContent(yesterday: Yesterday, utcOffsetSeconds: Int, imperial: Bool
             LightText(text = rain.headline, variant = LightTextVariant.Heading)
             rain.detail?.let { LightText(text = it, variant = LightTextVariant.Copy) }
             RainBars(
-                mmPerHour = day.hours.map { it.mm },
+                bars = day.hours.map { Bar(it.mmPerHour, it.endMs - it.startMs) },
                 from = "00:00",
                 to = "24:00",
                 modifier = Modifier.padding(top = unit),

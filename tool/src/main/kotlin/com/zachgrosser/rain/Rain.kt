@@ -11,8 +11,14 @@ import kotlinx.serialization.Serializable
 private const val MINUTE_MS = 60_000L
 const val NOWCAST_WINDOW_MS = 120 * MINUTE_MS
 
-// Less than this in 15 minutes is a few drops, not rain.
-private const val WET_MM_PER_QUARTER = 0.1
+// Less than this is a few drops, not rain.
+private const val WET_MM_PER_HOUR = 0.4
+
+// A break shorter than this doesn't count as the end of the rain.
+private const val SHORT_BREAK_MS = 15 * MINUTE_MS
+
+// Forecasts shift a little between checks. Rain this close to the last alert's is the same rain.
+private const val SAME_SPELL_MS = 15 * MINUTE_MS
 
 // The rest of the day counts as rainy from this chance on, and as "likely" from LIKELY_CHANCE.
 private const val POSSIBLE_CHANCE = 30
@@ -37,6 +43,18 @@ fun intensityOf(mmPerHour: Double): Intensity = when {
     else -> Intensity.Heavy
 }
 
+val Period.mmPerHour: Double get() = mm * 60 * MINUTE_MS / (endMs - startMs)
+
+private val Period.isWet: Boolean get() = mmPerHour >= WET_MM_PER_HOUR
+
+data class Bar(val mmPerHour: Double, val lengthMs: Long)
+
+// The next two hours, with the first and last steps cut off where the window starts and ends.
+fun Forecast.barsFrom(nowMs: Long): List<Bar> = soon.sortedBy { it.startMs }.mapNotNull {
+    val length = minOf(it.endMs, nowMs + NOWCAST_WINDOW_MS) - maxOf(it.startMs, nowMs)
+    if (length > 0) Bar(it.mmPerHour, length) else null
+}
+
 sealed interface Nowcast {
     data object Dry : Nowcast
 
@@ -52,19 +70,22 @@ sealed interface Nowcast {
 // The first spell of rain in the next two hours.
 fun nowcast(forecast: Forecast, nowMs: Long): Nowcast {
     val windowEnd = nowMs + NOWCAST_WINDOW_MS
-    val slots = forecast.quarterHours
+    val slots = forecast.soon
         .filter { it.endMs > nowMs && it.startMs < windowEnd }
         .sortedBy { it.startMs }
-    val first = slots.indexOfFirst { it.mm >= WET_MM_PER_QUARTER }
+    val first = slots.indexOfFirst { it.isWet }
     if (first < 0) return Nowcast.Dry
     var last = first
-    while (last + 1 < slots.size && slots[last + 1].mm >= WET_MM_PER_QUARTER) last++
+    for (i in first + 1..slots.lastIndex) {
+        if (slots[i].startMs - slots[last].endMs >= SHORT_BREAK_MS) break
+        if (slots[i].isWet) last = i
+    }
     val spell = slots.subList(first, last + 1)
     val reachesWindowEnd = last == slots.lastIndex && slots[last].endMs >= windowEnd
     return Nowcast.Rain(
         startMs = maxOf(spell.first().startMs, nowMs),
         endMs = if (reachesWindowEnd) null else spell.last().endMs,
-        intensity = intensityOf(spell.maxOf { it.mm } * 4),
+        intensity = intensityOf(spell.maxOf { it.mmPerHour }),
         raining = spell.first().startMs <= nowMs,
     )
 }
@@ -81,7 +102,7 @@ fun dayOutlook(forecast: Forecast, nowMs: Long): DayOutlook {
     val today = Instant.ofEpochMilli(nowMs).atOffset(offset).toLocalDate()
     val endOfDay = today.plusDays(1).atStartOfDay().toInstant(offset).toEpochMilli()
     val hours = forecast.hours.filter { it.endMs > nowMs && it.startMs < endOfDay }
-    fun chance(p: Period) = p.chance ?: if (p.mm >= WET_MM_PER_QUARTER) 100 else 0
+    fun chance(p: Period) = p.chance ?: if (p.isWet) 100 else 0
     val maxChance = hours.maxOfOrNull(::chance) ?: return DayOutlook.Dry
     if (maxChance < POSSIBLE_CHANCE) return DayOutlook.Dry
     val threshold = if (maxChance >= LIKELY_CHANCE) LIKELY_CHANCE else POSSIBLE_CHANCE
@@ -160,7 +181,7 @@ sealed interface AlertAction {
 fun decideRainAlert(nowcast: Nowcast, nowMs: Long, state: AlertState, utcOffsetSeconds: Int): AlertAction {
     val told = state.startMs != null
     if (nowcast is Nowcast.Rain && nowcast.startMs - nowMs <= ALERT_LEAD_MS) {
-        val sameSpell = told && (state.endMs == null || nowcast.startMs <= state.endMs)
+        val sameSpell = told && (state.endMs == null || nowcast.startMs <= state.endMs + SAME_SPELL_MS)
         val newState = AlertState(nowcast.startMs, nowcast.endMs)
         return if (sameSpell) {
             if (newState.endMs != state.endMs) AlertAction.Save(state.copy(endMs = newState.endMs)) else AlertAction.None
