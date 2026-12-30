@@ -113,12 +113,6 @@ class Sketch(
             line(x + cos(angle) * from, y + sin(angle) * from, x + cos(angle) * to, y + sin(angle) * to, 2f, alpha)
         }
     }
-
-    fun moon(x: Float, y: Float, radius: Float, alpha: Float = 1f) = fill(alpha) {
-        arc(x, y, radius, -1.2f, 3.1f, true)
-        arc(x - radius * 0.45f, y - radius * 0.2f, radius * 0.9f, 1.55f, -2.5f, false)
-        close()
-    }
 }
 
 // Angles in radians, clockwise from the right.

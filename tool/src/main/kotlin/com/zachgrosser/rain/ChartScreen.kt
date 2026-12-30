@@ -4,7 +4,9 @@ import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightIcon
+import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
@@ -45,6 +51,7 @@ import kotlinx.coroutines.flow.first
 private const val HOUR_MS = 3_600_000L
 private const val WINDOW_HOURS = 6
 private const val MOVING_SECONDS = 9f
+private const val PLAYED_HOURS_PER_SECOND = 0.6f
 private const val SLOW_FRAME_NANOS = 30_000_000L
 
 // what the Light Phone III sends when the wheel turns
@@ -69,12 +76,14 @@ class ChartScreen(
     private val forecast: Forecast,
     private val nowMs: Long,
     private val imperial: Boolean,
-    private var firstView: ChartView,
+    private val firstView: ChartView,
     private val onView: (ChartView) -> Unit,
 ) : SimpleLightScreen<Unit>(sealedActivity) {
     private val track = Track(forecast, nowMs, imperial)
     private val motion = Motion(track)
+    private val street = Street.at(forecast.latitude, forecast.longitude)
     private var view by mutableStateOf(firstView)
+    private var roundStart = firstView
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
@@ -87,6 +96,12 @@ class ChartScreen(
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent) = keyCode == WHEEL_UP || keyCode == WHEEL_DOWN
 
+    // Rainmate always opens on the main screen
+    override fun onAppPause() = goBack()
+
+    // also when Android's own Back closes this
+    override fun willHide() = onView(view)
+
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { motion.run() }
@@ -95,22 +110,23 @@ class ChartScreen(
                 forecast = forecast,
                 track = track,
                 motion = motion,
+                street = street,
                 imperial = imperial,
                 view = view,
                 onNextView = {
                     view = view.next
-                    firstView = view
-                    onView(view)
-                    motion.restart()
+                    roundStart = view
+                    motion.show()
                 },
-                // Taps don't change the remembered view, or the round would skip the others next time.
                 onTap = {
-                    val next = view.nextInRound(firstView)
+                    val next = view.nextInRound(roundStart)
                     if (next == null) {
+                        // all the way round, so the next tap starts where this round did
+                        view = roundStart
                         goBack()
                     } else {
                         view = next
-                        motion.restart()
+                        motion.show()
                     }
                 },
                 onBack = { goBack() },
@@ -126,6 +142,8 @@ class Motion(private val track: Track) {
     private var left by mutableFloatStateOf(MOVING_SECONDS)
     var ahead by mutableFloatStateOf(0f)
         private set
+    var playing by mutableStateOf(false)
+        private set
     private var open by mutableFloatStateOf(if (track.counts(track.now)) 1f else 0f)
     private var flipped by mutableFloatStateOf(if (stormy()) 1f else 0f)
     private var stride by mutableFloatStateOf(STANDING)
@@ -136,9 +154,17 @@ class Motion(private val track: Track) {
         return (1 - still * still) * 5 + ahead * 0.9f
     }
 
-    val pose: Pose get() = Pose(open, flipped, stride, sin(left * 13) * left / MOVING_SECONDS)
+    val pose: Pose get() = Pose(smooth(open), smooth(flipped), stride, sin(left * 13) * left / MOVING_SECONDS)
+
+    fun play() {
+        playing = !playing && track.furthest > 0
+        if (!playing) return
+        restart()
+        if (wanted > track.furthest - 0.1f) wanted = 0f
+    }
 
     fun moveBy(hours: Float): Float {
+        playing = false
         val before = wanted
         wanted = (wanted + hours).coerceIn(0f, track.furthest)
         return wanted - before
@@ -148,33 +174,44 @@ class Motion(private val track: Track) {
         left = MOVING_SECONDS
     }
 
+    fun show() {
+        playing = false
+        restart()
+    }
+
     suspend fun run() {
         while (true) {
             var last = withFrameNanos { it }
-            while (left > 0 || ahead != wanted || settling) {
+            while (left > 0 || ahead != wanted || settling || playing) {
                 withFrameNanos { now ->
                     // rain on its own doesn't need every frame
-                    if (ahead == wanted && !settling && now - last < SLOW_FRAME_NANOS) return@withFrameNanos
-                    step(((now - last) / 1e9f).coerceAtMost(0.05f))
+                    if (ahead == wanted && !settling && !playing && now - last < SLOW_FRAME_NANOS) return@withFrameNanos
+                    step((now - last) / 1e9f)
                     last = now
                 }
             }
-            snapshotFlow { left > 0 || ahead != wanted }.first { it }
+            snapshotFlow { left > 0 || ahead != wanted || playing }.first { it }
         }
     }
 
     private var settling = false
 
-    private fun step(seconds: Float) {
+    private fun step(passed: Float) {
+        val seconds = passed.coerceAtMost(0.05f)
         left = (left - seconds).coerceAtLeast(0f)
         val before = ahead
+        // back at the start first, when it has played to the end
+        if (playing && ahead - wanted < 0.5f) {
+            wanted = (wanted + passed.coerceAtMost(0.5f) * PLAYED_HOURS_PER_SECOND).coerceAtMost(track.furthest)
+            playing = wanted < track.furthest
+        }
         ahead = ease(ahead, wanted, seconds * 11, 0.002f)
         val at = track.now + ahead
         val openTo = if (track.counts(at)) 1f else 0f
         val flipTo = if (stormy()) 1f else 0f
-        val strideTo = if (abs(ahead - before) > 0.0008f) 1f else STANDING
-        open = ease(open, openTo, seconds * 9)
-        flipped = ease(flipped, flipTo, seconds * 10)
+        val strideTo = if (abs(ahead - before) > 0.0008f) WALKING else STANDING
+        open = towards(open, openTo, seconds / OPENING_SECONDS)
+        flipped = towards(flipped, flipTo, seconds / FLIPPING_SECONDS)
         stride = ease(stride, strideTo, seconds * 7)
         settling = open != openTo || flipped != flipTo || stride != STANDING
     }
@@ -187,8 +224,15 @@ class Motion(private val track: Track) {
     private fun ease(from: Float, to: Float, part: Float, close: Float = 0.004f) =
         if (abs(to - from) < close) to else from + (to - from) * part.coerceAtMost(1f)
 
+    private fun towards(from: Float, to: Float, most: Float) = from + (to - from).coerceIn(-most, most)
+
+    private fun smooth(part: Float) = part * part * (3 - 2 * part)
+
     private companion object {
         const val STANDING = 0.38f
+        const val WALKING = 0.8f
+        const val OPENING_SECONDS = 1.1f
+        const val FLIPPING_SECONDS = 0.6f
     }
 }
 
@@ -197,6 +241,7 @@ private fun ChartContent(
     forecast: Forecast,
     track: Track,
     motion: Motion,
+    street: Street,
     imperial: Boolean,
     view: ChartView,
     onNextView: () -> Unit,
@@ -230,17 +275,35 @@ private fun ChartContent(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
-            .scrollable(drag, Orientation.Horizontal),
+            .scrollable(drag, Orientation.Horizontal, enabled = view != ChartView.Clock),
     ) {
-        LightTopBar(
-            leftButton = backButton(onBack),
-            center = LightTopBarCenter.Text(title),
-            rightButton = LightBarButton.Icon(
-                painter = remember(view, colors) { ViewIcon(view.next, colors.content) },
-                onClick = onNextView,
-                contentDescription = "Show the ${view.next.label}",
-            ),
-        )
+        Box {
+            LightTopBar(
+                leftButton = backButton(onBack),
+                center = LightTopBarCenter.Text(title),
+                rightButton = LightBarButton.Icon(
+                    painter = remember(view, colors) { ViewIcon(view.next, colors.content) },
+                    onClick = onNextView,
+                    contentDescription = "Show the ${view.next.label}",
+                ),
+            )
+            // the top bar only has room for one button on the right
+            if (view.mate != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 3.4f.gridUnitsAsDp())
+                        .lightClickable(onClick = motion::play)
+                        .padding(0.5f.gridUnitsAsDp()),
+                ) {
+                    LightIcon(
+                        icon = if (motion.playing) LightIcons.PAUSE else LightIcons.PLAY,
+                        size = 1.5f,
+                        contentDescription = if (motion.playing) "Stop walking" else "Walk through the hours",
+                    )
+                }
+            }
+        }
         Column(modifier = Modifier.weight(1f).fillMaxWidth().lightClickable(onClick = onTap)) {
             if (view != ChartView.Clock) {
                 Column(modifier = Modifier.fillMaxWidth().padding(start = unit, end = unit, top = unit)) {
@@ -265,25 +328,37 @@ private fun ChartContent(
                 step.counts -> listOf(step).weather().label
                 else -> "A few drops"
             }
+            val later = if (fromMs > track.nowMs) "in ${howFar((fromMs - track.nowMs + 150_000) / 300_000 * 300_000)}" else ""
             Canvas(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(top = if (view == ChartView.Window) unit else 0.dp)
                     .clipToBounds()
-                    .semantics { contentDescription = "$time: $weather. ${summary.headline}" },
+                    .then(if (view == ChartView.Clock) Modifier.turning(motion) else Modifier)
+                    .semantics { contentDescription = listOf("$time: $weather", later, summary.headline).filter(String::isNotEmpty).joinToString(". ") },
             ) {
                 val from = track.now + motion.ahead
                 with(Sketch(this, colors.content, colors.background, measurer, textStyle, pens)) {
                     when (view) {
-                        ChartView.Dog -> walk(Mate.Dog, track, from, motion.moved, motion.pose)
-                        ChartView.Heron -> walk(Mate.Heron, track, from, motion.moved, motion.pose)
-                        ChartView.Clock -> clock(track, from, motion.moved, time, weather)
+                        ChartView.Dog -> walk(Mate.Dog, street, track, from, motion.moved, motion.pose)
+                        ChartView.Heron -> walk(Mate.Heron, street, track, from, motion.moved, motion.pose)
+                        ChartView.Clock -> clock(track, from, motion.moved, time, weather, later)
                         ChartView.Window -> window(track, from, motion.moved)
                     }
                 }
             }
         }
+    }
+}
+
+// The hand follows a finger that goes round.
+private fun Modifier.turning(motion: Motion) = pointerInput(motion) {
+    detectDragGestures { change, moved ->
+        change.consume()
+        val x = change.position.x - size.width / 2f
+        val y = change.position.y - size.height / 2f
+        motion.moveBy(turnedHours(x, y, x - moved.x, y - moved.y, minOf(size.width, size.height) / 2f))
     }
 }
 

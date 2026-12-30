@@ -1,7 +1,9 @@
 package com.zachgrosser.rain
 
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 const val CLOCK_HOURS = 12
@@ -9,8 +11,16 @@ private const val RIM = 222f
 private const val INNER = 112f
 private const val STROKES_PER_HOUR = 22
 
+// How many hours a finger turns the clock by. x and y are from the middle, and radius is half the clock.
+fun turnedHours(x: Float, y: Float, beforeX: Float, beforeY: Float, radius: Float): Float {
+    val turn = atan2(beforeX * y - beforeY * x, beforeX * x + beforeY * y)
+    // near the middle a small movement would be a big turn
+    val hold = (hypot(x, y) / (radius * 0.45f)).coerceAtMost(1f)
+    return turn / TURN * CLOCK_HOURS * hold
+}
+
 // The next twelve hours where they are on a clock: rain at four is at the 4. Longer strokes are heavier rain.
-fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather: String) {
+fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather: String, later: String) {
     val middleX = PAGE_WIDTH / 2
     val middleY = pageHeight / 2
     // on a wider, shorter screen the whole clock gets smaller
@@ -29,7 +39,8 @@ fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather:
             val at = i / 12f
             if (track.level(at) > 0.01f) continue
             val whole = i % 12 == 0
-            dotLater(x(at, RIM - 1), y(at, RIM - 1), if (whole) 2.2f else 1f, (if (whole) 1f else 0.5f) * near(at))
+            val radius = if (whole) 2.2f else 1f
+            dotLater(x(at, RIM - radius), y(at, RIM - radius), radius, (if (whole) 1f else 0.5f) * near(at))
         }
         for (i in ceil(from * STROKES_PER_HOUR).toInt() until (to * STROKES_PER_HOUR).toInt()) {
             val at = i / STROKES_PER_HOUR.toFloat()
@@ -43,11 +54,13 @@ fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather:
             if (snow) {
                 var down = if (odd) 3.5f else 0f
                 while (down < long) {
-                    dotLater(x(at, RIM - 2 - down), y(at, RIM - 2 - down), 2.3f - down / long * 1.1f, strength * 0.95f)
+                    dotLater(x(at, RIM - 2.3f - down), y(at, RIM - 2.3f - down), 2.3f - down / long * 1.1f, strength * 0.95f)
                     down += 7
                 }
             } else {
-                later(x(at, RIM), y(at, RIM), x(at, RIM - long), y(at, RIM - long), if (odd) 1.3f else 2.5f, if (odd) strength * 0.75f else strength)
+                // the round end sticks out by half the width
+                val wide = if (odd) 1.3f else 2.5f
+                later(x(at, RIM - wide / 2), y(at, RIM - wide / 2), x(at, RIM - long), y(at, RIM - long), wide, if (odd) strength * 0.75f else strength)
             }
             if (i % 3 == 0) {
                 val part = (uneven + moved * 0.3f) % 1
@@ -64,6 +77,7 @@ fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather:
             stroke(15f, near(at), paper) { through(bolt) }
             stroke(5f, near(at)) { through(bolt) }
         }
+        if (from - track.now > 0.04f) nowMark(track.now, from, ::x, ::y)
         line(x(from, INNER + 4), y(from, INNER + 4), x(from, RIM + 4), y(from, RIM + 4), 16f, color = paper)
         line(x(from, INNER + 4), y(from, INNER + 4), x(from, RIM + 2), y(from, RIM + 2), 5f)
         dot(x(from, INNER + 4), y(from, INNER + 4), 7f)
@@ -76,4 +90,20 @@ fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather:
     }
     label(time, middleX, middleY + 4, 42f * fit)
     label(weather, middleX, middleY + 31 * fit, 19f * fit, 0.8f)
+    label(later, middleX, middleY - 40 * fit, 16f * fit, 0.7f)
+}
+
+// A dotted line where now is, and a trail of dots from there to the hand.
+private fun Sketch.nowMark(now: Float, from: Float, x: (Float, Float) -> Float, y: (Float, Float) -> Float) {
+    line(x(now, INNER + 4), y(now, INNER + 4), x(now, RIM + 4), y(now, RIM + 4), 17f, color = paper)
+    for (i in 0..10) {
+        val radius = mix(INNER + 4, RIM, i / 10f)
+        dotLater(x(now, radius), y(now, radius), 1.9f, 0.9f)
+    }
+    for (i in 1 until ((from - now) * 8).toInt().coerceAtMost(CLOCK_HOURS * 8)) {
+        dotLater(x(now + i / 8f, INNER + 4), y(now + i / 8f, INNER + 4), 1.2f, 0.6f)
+    }
+    drawLater()
+    dot(x(now, INNER + 4), y(now, INNER + 4), 6.5f)
+    dot(x(now, INNER + 4), y(now, INNER + 4), 4.3f, color = paper)
 }

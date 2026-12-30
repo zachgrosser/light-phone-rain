@@ -14,9 +14,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import java.util.Locale
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 
-const val APP_VERSION = "0.6.0"
+const val APP_VERSION = "0.8.0"
+private const val FORECAST_TIMEOUT_MS = 15_000L
 private const val USER_AGENT = "Rainmate/$APP_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 
 class RateLimitedException : Exception("Open-Meteo asked us to slow down")
@@ -51,7 +53,7 @@ object OpenMeteo {
                 lat,
                 lon,
             )
-            http.get(url).orThrow().body<OpenMeteoResponse>().toForecast(lat, lon, nowMs)
+            withTimeout(FORECAST_TIMEOUT_MS) { http.get(url).orThrow().body<OpenMeteoResponse>() }.toForecast(lat, lon, nowMs)
         }
 
     suspend fun searchPlaces(query: String): Result<List<Place>> = runCatching {
