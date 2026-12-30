@@ -2,6 +2,39 @@ package com.zachgrosser.rain
 
 import kotlin.math.sqrt
 
+// How much of the chart's height light, medium and heavy each get. Light gets most, as it's the most common.
+val LEVELS = listOf(0.45f, 0.3f, 0.25f)
+
+// The square root keeps the lightest rain visible.
+fun levelOf(period: Period): Float {
+    val snow = period.kind == Kind.Snow
+    val medium = if (snow) SNOW_MEDIUM else RAIN_MEDIUM
+    val heavy = if (snow) SNOW_HEAVY else RAIN_HEAVY
+    val mm = period.mmPerHour
+    val level = when {
+        mm < medium -> LEVELS[0] * sqrt(mm / medium)
+        mm < heavy -> LEVELS[0] + LEVELS[1] * (mm - medium) / (heavy - medium)
+        else -> LEVELS[0] + LEVELS[1] + LEVELS[2] * (mm - heavy) / (heavy * 2)
+    }
+    return level.coerceIn(0.0, 1.0).toFloat()
+}
+
+data class CurvePoint(val x: Float, val level: Float)
+
+// One point in the middle of each period, and one where dry turns to wet or back. Without that second one
+// the line would slope up from the middle of the dry hour, and rain would seem to start early.
+fun curvePoints(edges: List<Float>, levels: List<Float>, wetness: List<Int>): List<CurvePoint> = buildList {
+    if (levels.isEmpty()) return@buildList
+    add(CurvePoint(edges.first(), levels.first()))
+    for (i in levels.indices) {
+        if (i > 0 && wetness[i] != wetness[i - 1]) {
+            add(CurvePoint(edges[i], if (wetness[i] > wetness[i - 1]) levels[i - 1] else levels[i]))
+        }
+        add(CurvePoint((edges[i] + edges[i + 1]) / 2, levels[i]))
+    }
+    add(CurvePoint(edges.last(), levels.last()))
+}
+
 // Slopes for a smooth line through the points that never goes above or below its neighbours,
 // so the curve can't show rain that isn't in the forecast (Fritsch and Carlson, 1980).
 fun smoothSlopes(x: List<Float>, y: List<Float>): List<Float> {
@@ -29,4 +62,23 @@ fun smoothSlopes(x: List<Float>, y: List<Float>): List<Float> {
         }
     }
     return slopes.toList()
+}
+
+class SmoothLine(private val points: List<CurvePoint>) {
+    private val slopes = smoothSlopes(points.map { it.x }, points.map { it.level })
+
+    fun at(x: Float): Float {
+        if (points.isEmpty()) return 0f
+        val next = points.indexOfFirst { it.x > x }
+        if (next < 0) return points.last().level
+        if (next == 0) return points.first().level
+        val a = points[next - 1]
+        val b = points[next]
+        val wide = b.x - a.x
+        val t = (x - a.x) / wide
+        val t2 = t * t
+        val t3 = t2 * t
+        return (2 * t3 - 3 * t2 + 1) * a.level + (t3 - 2 * t2 + t) * wide * slopes[next - 1] +
+            (3 * t2 - 2 * t3) * b.level + (t3 - t2) * wide * slopes[next]
+    }
 }

@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -32,8 +33,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
@@ -47,13 +47,18 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.sqrt
+import kotlin.math.sin
+import kotlin.random.Random
 import kotlinx.coroutines.channels.Channel
 
 private const val HOUR_MS = 3_600_000L
 private const val HOURS_SHOWN = 6
 private const val HOURS_AHEAD = 24
 private const val RAIN_SECONDS = 9f
+
+// in grid units
+private const val SCALE_WIDTH = 4f
+private const val HOURS_HEIGHT = 3.2f
 
 // what the Light Phone III sends when the wheel turns
 private const val WHEEL_UP = 317
@@ -121,17 +126,21 @@ fun ChartContent(forecast: Forecast, nowMs: Long, imperial: Boolean, scroll: Scr
             )
             LightText(text = summary.headline, variant = LightTextVariant.Heading, maxLines = 2)
             LightText(text = summary.detail.orEmpty(), variant = LightTextVariant.Detail)
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = unit)) {
-                val hour = maxWidth / HOURS_SHOWN
-                Box(modifier = Modifier.fillMaxSize().horizontalScroll(scroll)) {
-                    Chart(
-                        timeline = timeline,
-                        forecast = forecast,
-                        fromMs = nowMs,
-                        toMs = endMs,
-                        imperial = imperial,
-                        modifier = Modifier.width(hour * ((endMs - nowMs) / HOUR_MS.toFloat())).fillMaxHeight(),
-                    )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = unit)) {
+                Scale(modifier = Modifier.fillMaxSize().padding(bottom = HOURS_HEIGHT.gridUnitsAsDp()))
+                BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(start = SCALE_WIDTH.gridUnitsAsDp())) {
+                    val hour = maxWidth / HOURS_SHOWN
+                    Box(modifier = Modifier.fillMaxSize().horizontalScroll(scroll)) {
+                        Chart(
+                            timeline = timeline,
+                            forecast = forecast,
+                            fromMs = nowMs,
+                            toMs = endMs,
+                            imperial = imperial,
+                            scroll = scroll,
+                            modifier = Modifier.width(hour * ((endMs - nowMs) / HOUR_MS.toFloat())).fillMaxHeight(),
+                        )
+                    }
                 }
             }
             LightText(
@@ -153,8 +162,30 @@ private fun dayName(ms: Long, nowMs: Long, utcOffsetSeconds: Int): String {
     return if (date(ms) == date(nowMs)) "" else "Tomorrow, "
 }
 
-// Higher is heavier. The square root keeps light rain visible next to a downpour.
-private fun height(period: Period): Float = sqrt(period.mmPerHour / if (period.kind == Kind.Snow) 3 else 8).coerceIn(0.0, 1.0).toFloat()
+// Stays put while the hours scroll.
+@Composable
+private fun Scale(modifier: Modifier = Modifier) {
+    val color = LightThemeTokens.colors.contentSecondary
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            var y = size.height
+            for (level in LEVELS) {
+                y -= size.height * level
+                if (y > 1) drawLine(color.copy(alpha = 0.5f), Offset(0f, y), Offset(10.dp.toPx(), y), 1.dp.toPx())
+            }
+        }
+        Column(modifier = Modifier.fillMaxHeight()) {
+            for ((name, level) in listOf("Light", "Medium", "Heavy").zip(LEVELS).reversed()) {
+                Box(modifier = Modifier.weight(level), contentAlignment = Alignment.CenterStart) {
+                    LightText(text = name, variant = LightTextVariant.Detail, lighten = true)
+                }
+            }
+        }
+    }
+}
+
+// The same kind of weather, and either all worth mentioning or not.
+private data class Stretch(val kind: Kind, val counts: Boolean, val fromMs: Long, val toMs: Long)
 
 @Composable
 private fun Chart(
@@ -163,6 +194,7 @@ private fun Chart(
     fromMs: Long,
     toMs: Long,
     imperial: Boolean,
+    scroll: ScrollState,
     modifier: Modifier = Modifier,
 ) {
     val colors = LightThemeTokens.colors
@@ -170,12 +202,11 @@ private fun Chart(
     val firstHour = Instant.ofEpochMilli(fromMs).atOffset(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)
     val hours = generateSequence(firstHour) { it.plusHours(1) }
         .takeWhile { it.toInstant().toEpochMilli() < toMs }.toList()
-    // stretches of the same kind of weather
-    val kinds = remember(timeline) {
-        timeline.fold(emptyList<Triple<Kind, Long, Long>>()) { runs, step ->
-            val last = runs.lastOrNull()
-            if (last?.first == step.kind) runs.dropLast(1) + last.copy(third = step.endMs)
-            else runs + Triple(step.kind, step.startMs, step.endMs)
+    val stretches = remember(timeline) {
+        timeline.fold(emptyList<Stretch>()) { all, step ->
+            val last = all.lastOrNull()
+            if (last?.kind == step.kind && last.counts == step.counts) all.dropLast(1) + last.copy(toMs = step.endMs)
+            else all + Stretch(step.kind, step.counts, step.startMs, step.endMs)
         }
     }
     var fallen by remember { mutableFloatStateOf(0f) }
@@ -191,63 +222,98 @@ private fun Chart(
             val line = 1.dp.toPx()
             hours.forEach {
                 val at = x(it.toInstant().toEpochMilli())
-                drawLine(colors.contentSecondary.copy(alpha = 0.3f), Offset(at, 0f), Offset(at, size.height), line)
+                drawLine(colors.contentSecondary.copy(alpha = 0.35f), Offset(at, 0f), Offset(at, size.height), line)
             }
-            val points = timeline.map { x((it.startMs + it.endMs) / 2) to height(it) }
-            val ends = listOfNotNull(points.firstOrNull()?.copy(first = 0f)) + points +
-                listOfNotNull(points.lastOrNull()?.copy(first = size.width))
-            val across = ends.map { it.first }
-            val top = 2.dp.toPx()
-            val down = ends.map { size.height - it.second * (size.height - top) }
-            val slopes = smoothSlopes(across, down)
-            val curve = Path()
-            across.indices.forEach { i ->
-                if (i == 0) {
-                    curve.moveTo(across[0], down[0])
-                } else {
-                    val third = (across[i] - across[i - 1]) / 3
-                    curve.cubicTo(
-                        across[i - 1] + third, down[i - 1] + third * slopes[i - 1],
-                        across[i] - third, down[i] - third * slopes[i],
-                        across[i], down[i],
-                    )
-                }
+            if (timeline.isEmpty()) return@Canvas
+            val edges = listOf(0f) + timeline.map { x(it.endMs) }
+            val wetness = timeline.map { if (it.counts) 2 else if (it.mm > 0) 1 else 0 }
+            val points = curvePoints(edges, timeline.map { levelOf(it) }, wetness)
+            val smooth = SmoothLine(points)
+            val still = (fallen / RAIN_SECONDS).coerceIn(0f, 1f)
+            // slows to a stop, and goes on when the reader moves through the hours
+            val phase = (1 - (1 - still) * (1 - still)) * 3.2f + scroll.value / size.height * 0.8f
+            val shown = scroll.value.toFloat()..(scroll.value + scroll.viewportSize).toFloat()
+            val ripple = 1.5.dp.toPx() * (1 - still)
+            fun surface(at: Float): Float {
+                val level = smooth.at(at)
+                val wave = sin(at / 9.dp.toPx() + fallen * 5) * ripple * (level * 8).coerceAtMost(1f)
+                return size.height * (1 - level) + wave
             }
-            val area = Path().apply {
-                addPath(curve)
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            clipPath(area) {
-                kinds.forEach { (kind, from, to) ->
-                    clipRect(left = x(from), right = x(to)) {
-                        if (kind == Kind.Snow) flakes(colors.content, fallen) else streaks(colors.content, fallen)
+            stretches.forEach { stretch ->
+                val left = maxOf(x(stretch.fromMs), shown.start)
+                val right = minOf(x(stretch.toMs), shown.endInclusive)
+                if (right <= left) return@forEach
+                val snow = stretch.kind == Kind.Snow
+                val strength = if (stretch.counts) 1f else 0.45f
+                val step = 2.dp.toPx()
+                val across = generateSequence(left) { it + step }.takeWhile { it < right }.toList() + right
+                fun trace(depth: Float) = Path().apply {
+                    across.forEachIndexed { i, at ->
+                        val y = size.height - (size.height - surface(at)) * depth
+                        if (i == 0) moveTo(at, y) else lineTo(at, y)
                     }
                 }
+                val top = trace(1f)
+                if (snow) {
+                    val bank = Path().apply {
+                        addPath(top)
+                        lineTo(right, size.height)
+                        lineTo(left, size.height)
+                        close()
+                    }
+                    drawPath(bank, colors.content.copy(alpha = if (stretch.counts) 0.92f else 0.3f))
+                } else {
+                    // deeper water is darker
+                    for (depth in 1..4) {
+                        drawPath(trace(1 - depth * 0.2f), colors.content.copy(alpha = (0.5f - depth * 0.09f) * strength), style = Stroke(line))
+                    }
+                    drawPath(top, colors.content.copy(alpha = strength), style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+                }
+                if (snow) {
+                    hours.map { x(it.toInstant().toEpochMilli()) }.filter { it in left..right }.forEach {
+                        drawLine(colors.background.copy(alpha = 0.7f), Offset(it, surface(it)), Offset(it, size.height), line)
+                    }
+                }
+                fall(left, right, phase, snow, colors.content.copy(alpha = strength), smooth, ::surface)
             }
-            kinds.filter { it.first == Kind.Thunder }.forEach { (_, from, to) ->
-                val peak = across.indices.filter { across[it] in x(from)..x(to) }.minByOrNull { down[it] }
-                peak?.let { bolt(colors.content, Offset(across[it], down[it] - 8.dp.toPx())) }
+            stretches.filter { it.kind == Kind.Thunder && it.counts }.forEach { stretch ->
+                val peak = points
+                    .filter { it.x in x(stretch.fromMs)..x(stretch.toMs) }
+                    .maxByOrNull { it.level } ?: return@forEach
+                bolt(colors.content, Offset(peak.x, surface(peak.x)))
             }
-            drawPath(curve, colors.content, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawLine(colors.content, Offset(0f, size.height), Offset(size.width, size.height), line)
         }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(HOURS_HEIGHT.gridUnitsAsDp())) {
             val wide = maxWidth
-            hours.forEach {
-                val ms = it.toInstant().toEpochMilli()
+            val hourWide = wide * (HOUR_MS / (toMs - fromMs).toFloat())
+            hours.forEach { hour ->
+                val ms = hour.toInstant().toEpochMilli()
+                // too close to an edge to fit
+                if (ms - fromMs < HOUR_MS / 2 || toMs - ms < HOUR_MS / 2) return@forEach
                 val share = (ms - fromMs).toFloat() / (toMs - fromMs)
-                // too close to the edge to fit
-                if (toMs - ms < HOUR_MS / 2) return@forEach
-                Column(modifier = Modifier.offset(x = wide * share)) {
+                Column(
+                    modifier = Modifier
+                        .offset(x = wide * share - hourWide / 2)
+                        .width(hourWide)
+                        // fades out instead of being cut off at the edge
+                        .graphicsLayer {
+                            val at = (wide * share).toPx() - scroll.value
+                            val room = minOf(at, scroll.viewportSize - at) / (hourWide / 2).toPx()
+                            alpha = ((room - 0.5f) * 3).coerceIn(0f, 1f)
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Spacer(modifier = Modifier.height(2.dp))
                     LightText(
-                        text = if (it.hour == 0) it.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) else formatTime(ms, forecast.utcOffsetSeconds),
+                        text = if (hour.hour == 0) hour.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) else formatTime(ms, forecast.utcOffsetSeconds),
                         variant = LightTextVariant.Detail,
+                        maxLines = 1,
                     )
+                    // only when it changes
+                    val before = degrees[ms - HOUR_MS].takeIf { ms - HOUR_MS - fromMs >= HOUR_MS / 2 }
                     LightText(
-                        text = degrees[ms]?.let { value -> "$value°" }.orEmpty(),
+                        text = degrees[ms]?.takeIf { it != before }?.let { "$it°" }.orEmpty(),
                         variant = LightTextVariant.Detail,
                         lighten = true,
                     )
@@ -257,40 +323,57 @@ private fun Chart(
     }
 }
 
-// Rows of short lines that fall together, slowing to a stop.
-private fun DrawScope.streaks(color: Color, seconds: Float) {
-    val apart = 6.dp.toPx()
-    val long = 7.dp.toPx()
-    val row = 14.dp.toPx()
-    val left = (RAIN_SECONDS - seconds).coerceAtLeast(0f) / RAIN_SECONDS
-    val fallen = 260.dp.toPx() * (1 - left * left)
-    for (column in 0..(size.width / apart).toInt()) {
-        val x = (column + 0.5f) * apart
-        // neighbours start at different heights, or it looks like a grid
-        var y = (fallen + (column * 7 % 13) / 13f * row) % row - row
-        while (y < size.height) {
-            drawLine(color.copy(alpha = 0.55f), Offset(x, y), Offset(x, y + long), 1.dp.toPx(), StrokeCap.Round)
-            y += row
+// Drops or flakes on their way down to the line. The heavier it is, the more there are.
+private fun DrawScope.fall(
+    left: Float,
+    right: Float,
+    phase: Float,
+    snow: Boolean,
+    color: Color,
+    line: SmoothLine,
+    surface: (Float) -> Float,
+) {
+    val apart = (if (snow) 5f else 2.5f).dp.toPx()
+    for (column in (left / apart).toInt()..(right / apart).toInt()) {
+        val dice = Random(column)
+        val x = (column + dice.nextFloat()) * apart
+        val turn = dice.nextFloat()
+        val start = dice.nextFloat()
+        val speed = 0.8f + dice.nextFloat() * 0.4f
+        if (x < left || x > right) continue
+        val level = line.at(x)
+        if (level <= 0f || turn > 0.12f + level * 0.88f) continue
+        val ground = surface(x)
+        val part = (start + phase * speed * if (snow) 0.35f else 1f) % 1f
+        if (snow) {
+            val y = part * ground
+            drawCircle(color.copy(alpha = color.alpha * 0.8f), (1f + start * 0.8f).dp.toPx(), Offset(x + sin(part * 9 + start * 6) * apart, y))
+            continue
         }
+        val long = (6 + level * 16).dp.toPx()
+        val y = part * (ground + long) - long
+        // the last bit of the way is the splash
+        if (y + long > ground) {
+            val out = 2.dp.toPx() + (y + long - ground) / long * 3.dp.toPx()
+            val up = ground - 3.dp.toPx()
+            drawLine(color, Offset(x - out, up), Offset(x - out - 1.5.dp.toPx(), up - 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
+            drawLine(color, Offset(x + out, up), Offset(x + out + 1.5.dp.toPx(), up - 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
+        }
+        drawLine(
+            color.copy(alpha = color.alpha * 0.65f),
+            Offset(x, y.coerceAtLeast(0f)),
+            Offset(x, minOf(y + long, ground)),
+            1.dp.toPx(),
+            StrokeCap.Round,
+        )
     }
 }
 
-private fun DrawScope.flakes(color: Color, seconds: Float) {
-    val apart = 9.dp.toPx()
-    val left = (RAIN_SECONDS - seconds).coerceAtLeast(0f) / RAIN_SECONDS
-    val fallen = 60.dp.toPx() * (1 - left * left)
-    for (column in 0..(size.width / apart).toInt()) {
-        var y = (fallen + (column * 7 % 13) / 13f * apart) % apart - apart
-        while (y < size.height) {
-            drawCircle(color.copy(alpha = 0.7f), 1.2.dp.toPx(), Offset((column + 0.5f) * apart, y))
-            y += apart
-        }
-    }
-}
-
-// A small lightning bolt whose tip is at the given point.
+// From the top of the chart to the water.
 private fun DrawScope.bolt(color: Color, tip: Offset) {
-    val unit = 4.dp.toPx()
-    val points = listOf(Offset(1f, -5f), Offset(-1f, -2.3f), Offset(1f, -2.3f), Offset.Zero)
-    points.zipWithNext { a, b -> drawLine(color, tip + a * unit, tip + b * unit, 2.dp.toPx(), StrokeCap.Round) }
+    val lean = (tip.y * 0.08f).coerceIn(4.dp.toPx(), 14.dp.toPx())
+    val points = listOf(2.2f to 0f, 0.6f to 0.38f, 2f to 0.42f, 0.3f to 0.72f, 1.4f to 0.75f, 0f to 1f)
+        .map { (across, down) -> Offset(tip.x + across * lean, tip.y * down) }
+    val path = Path().apply { points.forEachIndexed { i, at -> if (i == 0) moveTo(at.x, at.y) else lineTo(at.x, at.y) } }
+    drawPath(path, color, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
 }

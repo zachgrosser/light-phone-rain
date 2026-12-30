@@ -32,11 +32,16 @@ private const val MORNING_GRACE_MINUTES = 180L
 enum class Intensity { Light, Moderate, Heavy }
 
 // Usual cut-offs in mm per hour. Snow is measured as the water it melts into, so it takes less.
+internal const val RAIN_MEDIUM = 2.5
+internal const val RAIN_HEAVY = 7.6
+internal const val SNOW_MEDIUM = 1.0
+internal const val SNOW_HEAVY = 2.5
+
 fun intensityOf(mmPerHour: Double, kind: Kind = Kind.Rain): Intensity {
     val snow = kind == Kind.Snow
     return when {
-        mmPerHour < (if (snow) 1.0 else 2.5) -> Intensity.Light
-        mmPerHour < (if (snow) 2.5 else 7.6) -> Intensity.Moderate
+        mmPerHour < (if (snow) SNOW_MEDIUM else RAIN_MEDIUM) -> Intensity.Light
+        mmPerHour < (if (snow) SNOW_HEAVY else RAIN_HEAVY) -> Intensity.Moderate
         else -> Intensity.Heavy
     }
 }

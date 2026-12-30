@@ -3,7 +3,6 @@ package com.zachgrosser.rain
 import android.Manifest
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.InitialScreen
@@ -230,28 +230,31 @@ fun HomeContent(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    Column(
+                    // centered, a touch high, so one line and four lines both look right
+                    Box(
+                        contentAlignment = BiasAlignment(-1f, -0.12f),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .lightClickable(onClickLabel = "Show the next hours") { onChart(forecast, nowMs) }
                             .padding(horizontal = unit),
                     ) {
-                        Spacer(modifier = Modifier.height(5.5f.gridUnitsAsDp()))
-                        BasicText(
-                            text = outlook.headline,
-                            style = LightThemeTokens.typography.subtitle.copy(
-                                color = LightThemeTokens.colors.content,
-                                fontSize = HEADLINE_SIZE.designVerticalPxToSp(),
-                                lineHeight = (HEADLINE_SIZE * 1.12f).designVerticalPxToSp(),
-                            ),
-                        )
-                        LightText(
-                            text = outlook.detail,
-                            variant = LightTextVariant.Copy,
-                            lighten = true,
-                            modifier = Modifier.padding(top = 0.5f.gridUnitsAsDp()),
-                        )
+                        Column {
+                            BasicText(
+                                text = outlook.headline,
+                                style = LightThemeTokens.typography.subtitle.copy(
+                                    color = LightThemeTokens.colors.content,
+                                    fontSize = HEADLINE_SIZE.designVerticalPxToSp(),
+                                    lineHeight = (HEADLINE_SIZE * 1.12f).designVerticalPxToSp(),
+                                ),
+                            )
+                            LightText(
+                                text = outlook.detail,
+                                variant = LightTextVariant.Copy,
+                                lighten = true,
+                                modifier = Modifier.padding(top = 0.5f.gridUnitsAsDp()),
+                            )
+                        }
                     }
                     lookBack?.let {
                         val yesterday = yesterday(forecast, nowMs)

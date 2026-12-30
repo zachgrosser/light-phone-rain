@@ -32,10 +32,13 @@ private fun Forecast.hour(ms: Long): String =
 
 private val Period.possible: Boolean get() = (chance ?: 100) >= POSSIBLE_CHANCE
 
+// Enough rain, and likely enough, to mention.
+internal val Period.counts: Boolean get() = isWet && possible
+
 // One dry hour in between doesn't split a spell.
 private fun List<Period>.wetSpells(): List<WetSpell> {
     val spells = mutableListOf<MutableList<Period>>()
-    for (hour in filter { it.isWet && it.possible }) {
+    for (hour in filter { it.counts }) {
         val current = spells.lastOrNull()
         if (current != null && hour.startMs - current.last().endMs <= HOUR_MS) current += hour else spells += mutableListOf(hour)
     }
@@ -232,7 +235,7 @@ private fun Period.between(fromMs: Long, toMs: Long): Period? {
 // The part of the chart that's on screen, in words.
 fun chartSummary(forecast: Forecast, timeline: List<Period>, fromMs: Long, toMs: Long, imperial: Boolean): Summary {
     val steps = timeline.mapNotNull { it.between(fromMs, toMs) }
-    val wet = steps.filter { it.isWet && it.possible }
+    val wet = steps.filter { it.counts }
     val spells = wet.fold(emptyList<Spell>()) { spells, step ->
         val last = spells.lastOrNull()
         if (last != null && step.startMs - last.endMs < 15 * MINUTE_MS) spells.dropLast(1) + last.copy(endMs = step.endMs)

@@ -4,7 +4,7 @@ A Light Phone tool that tells you when rain is on the way.
 
 - **The main screen** is one sentence, like "Light rain at 14:20. For half an hour. Dry until then." Rain, snow or lightning falls on the words for a few seconds, more when there's more of it.
 - **Looking back:** a line at the bottom compares now with 6 hours ago, and today with yesterday. "6 hours ago" is left out when that was at night. Tap it for yesterday's weather.
-- **The next hours:** tap the sentence for a chart of the next 6 hours. Turn the wheel or drag to look up to 24 hours ahead.
+- **The next hours:** tap the sentence for a chart of the next 6 hours. Turn the wheel or drag to look up to 24 hours ahead. The height is light, medium or heavy, with the same limits as the words. Rain falls into it like water, snow piles up, and lightning strikes at the worst of a thunderstorm. A fainter line means a few drops at most, or rain that's unlikely.
 - **Places:** search for other places and switch between them. The list button opens them; "Here" is always first.
 - **Rain alerts:** a notification when rain is less than an hour away, once per spell of rain. Only for where you are, not for saved places.
 - **Morning forecast:** at a time you choose, a notification on days when rain is possible.
@@ -26,7 +26,7 @@ Alerts come from a `LightWork` job that runs about every 15 minutes. Android dec
 | `Forecast.kt` | Open-Meteo's response, turned into periods of time with rain in mm |
 | `Rain.kt` | Rain logic and wording: next 2 hours, rest of today, when to alert |
 | `Words.kt` | The sentences on the main screen, in notifications and above the chart |
-| `Curve.kt` | The smooth line in the chart |
+| `Curve.kt` | The chart's height scale and smooth line |
 | `RainOnWords.kt` | Rain, snow and lightning landing on the text |
 | `Yesterday.kt` | Yesterday's rain and temperature, and the comparison with today |
 | `Places.kt` | Saved places and search results |
