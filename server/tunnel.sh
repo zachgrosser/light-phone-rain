@@ -45,7 +45,7 @@ loglevel: fatal
 transport-loglevel: fatal
 ingress:
   - hostname: $HOST
-    path: ^/(v1/nowcast|health)$
+    path: ^/(v1/nowcast|v1/warnings|health)$
     service: http://127.0.0.1:8377
   - service: http_status:404
 CONFIG
