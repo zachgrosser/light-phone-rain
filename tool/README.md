@@ -34,7 +34,7 @@ The main screen also mentions:
 - **Wind,** when gusts of 75 km/h or more are expected.
 - **Official warnings,** for the Netherlands (KNMI), Germany (DWD), the United States (NWS) and Canada. They come through the same server, in the words of the service that issued them. Tap one to read all of it. There are no notifications for them.
 
-Everything else comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), which uses national weather services' models and picks the most detailed one for each place. Location comes from the Light dashboard, or the phone's location if there isn't one, rounded to two decimals (about a kilometre) before it's sent. Place search is Open-Meteo's too, with names from [GeoNames](https://www.geonames.org) (CC BY 4.0).
+Everything else comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), which uses national weather services' models and picks the most detailed one for each place. Location comes from the Light dashboard, or the phone's location if there isn't one, rounded to two decimals (about a kilometer) before it's sent. Place search is Open-Meteo's too, with names from [GeoNames](https://www.geonames.org) (CC BY 4.0).
 
 Yesterday comes from the same weather models as the forecast, so it's an estimate, not a measurement. Rainmate leaves the week ahead, wind, UV and sunrise to Light's own Weather tool.
 

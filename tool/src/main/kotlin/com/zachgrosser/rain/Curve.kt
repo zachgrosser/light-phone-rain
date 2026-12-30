@@ -35,7 +35,7 @@ fun curvePoints(edges: List<Float>, levels: List<Float>, wetness: List<Int>): Li
     add(CurvePoint(edges.last(), levels.last()))
 }
 
-// Slopes for a smooth line through the points that never goes above or below its neighbours,
+// Slopes for a smooth line through the points that never goes above or below its neighbors,
 // so the curve can't show rain that isn't in the forecast (Fritsch and Carlson, 1980).
 fun smoothSlopes(x: List<Float>, y: List<Float>): List<Float> {
     if (x.size < 2) return List(x.size) { 0f }

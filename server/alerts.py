@@ -87,9 +87,9 @@ def from_knmi(snapshot, latitude, longitude):
                 continue
             words, guidance = item["texts"]["en"], part.get("guidance", {}).get("en", {})
             what = KNMI_WORDS.get(item["phenomenon"], item["phenomenon"].replace("-", " ").replace("_", " "))
-            colour = "orange" if level == 2 else part["color"]
+            color = "orange" if level == 2 else part["color"]
             found.append(warning(
-                "KNMI", level, f"code {colour} for {what}",
+                "KNMI", level, f"code {color} for {what}",
                 paragraphs(words["headline"], words["description"], words.get("detailed_description"),
                            guidance.get("impact"), guidance.get("instruction")),
                 part["version_dt"], part["onset"], part["expires"],
@@ -182,10 +182,10 @@ def from_canada(reply):
         alert = alert["properties"]
         if alert["alert_type"] == "statement" or alert["status_en"] == "ended":
             continue
-        colour = alert["risk_colour_en"]
+        color = alert["risk_colour_en"]
         found.append(warning(
-            "Environment Canada", CANADA_LEVELS.get(colour, 1),
-            f"{colour} {alert['alert_name_en']}" if colour else alert["alert_name_en"], alert["alert_text_en"].strip(),
+            "Environment Canada", CANADA_LEVELS.get(color, 1),
+            f"{color} {alert['alert_name_en']}" if color else alert["alert_name_en"], alert["alert_text_en"].strip(),
             alert["publication_datetime"], alert["validity_datetime"],
             alert["event_end_datetime"] or alert["expiration_datetime"],
         ))

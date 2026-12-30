@@ -10,7 +10,7 @@ The phone can't do this itself. KNMI doesn't allow API keys inside apps, and KNM
 | --- | --- | --- |
 | The Netherlands and most of Belgium | KNMI's [`radar_forecast` 2.0](https://dataplatform.knmi.nl/dataset/radar-forecast-2-0) (CC BY 4.0) | Downloaded every 5 minutes |
 | Germany | DWD's [RV composite](https://opendata.dwd.de/weather/radar/composite/rv/) (CC BY 4.0) | Downloaded about every 10 minutes, but only while somebody there is asking. A file is 6 MB. |
-| The United States and Canada | [Radar extrapolation](https://eccc-msc.github.io/open-data/en/msc-data/obs_radar/readme_radar_geomet/) by Environment and Climate Change Canada ([licence](https://eccc-msc.github.io/open-data/en/licence/)) | One place at a time |
+| The United States and Canada | [Radar extrapolation](https://eccc-msc.github.io/open-data/en/msc-data/obs_radar/readme_radar_geomet/) by Environment and Climate Change Canada ([license](https://eccc-msc.github.io/open-data/en/licence/)) | One place at a time |
 
 The first one that sees the place answers. So DWD also fills in for KNMI in the east of the Netherlands.
 
@@ -43,7 +43,7 @@ GET /v1/warnings?lat=52.37&lon=4.90
 
 | Where | From | Left out |
 | --- | --- | --- |
-| The Netherlands | KNMI's [public weather warnings](https://dataplatform.knmi.nl/dataset/knmi-public-weather-warnings-1-0) (CC BY 4.0), checked at most every 5 minutes | "Potentially dangerous weather" without a colour |
+| The Netherlands | KNMI's [public weather warnings](https://dataplatform.knmi.nl/dataset/knmi-public-weather-warnings-1-0) (CC BY 4.0), checked at most every 5 minutes | "Potentially dangerous weather" without a color |
 | Germany | DWD's warnings through [Bright Sky](https://brightsky.dev), one place at a time | DWD's lowest level, for ordinary wind and frost |
 | The United States | [api.weather.gov](https://www.weather.gov/documentation/services-web-api), one place at a time | Minor ones, and anything that isn't weather |
 | Canada | [Weather alerts](https://eccc-msc.github.io/open-data/en/msc-data/alerts/readme_alerts-geomet/), one place at a time, at most 20,000 a day | Statements |

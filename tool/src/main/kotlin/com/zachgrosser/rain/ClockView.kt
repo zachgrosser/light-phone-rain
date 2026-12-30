@@ -25,7 +25,7 @@ fun turnedHours(x: Float, y: Float, beforeX: Float, beforeY: Float, radius: Floa
 }
 
 // Twelve hours where they are on a clock: rain at four is at the 4. Longer strokes are heavier rain. Behind the
-// hand is what it passed, in grey.
+// hand is what it passed, in gray.
 fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather: String, later: String) {
     val middleX = PAGE_WIDTH / 2
     val middleY = pageHeight / 2

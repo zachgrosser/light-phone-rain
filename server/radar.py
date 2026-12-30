@@ -63,7 +63,7 @@ class Forecast:
         row, column = cell
         if not all(self._visible(round(row + dy), round(column + dx)) for dy, dx in RINGS):
             return None
-        # Rainmate only sends a rounded location, so use the square kilometres around it too
+        # Rainmate only sends a rounded location, so use the square kilometers around it too
         around = self.steps[:, row - 1:row + 2, column - 1:column + 2]
         if (around >= MISSING).any():
             return None
