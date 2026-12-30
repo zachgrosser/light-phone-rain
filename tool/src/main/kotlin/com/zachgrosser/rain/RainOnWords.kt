@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.ui.LightThemeTokens
 import kotlin.math.PI
@@ -64,8 +65,9 @@ fun RainOnWords(falling: Falling?, key: Any?, modifier: Modifier = Modifier, con
         shower.clear()
         frame++
         if (falling == null) return@LaunchedEffect
-        // the words have to be drawn once before the rain can land on them
+        // The words have to be drawn once before the rain can land on them. On a locked phone that takes a while.
         repeat(2) { withFrameNanos { } }
+        while (words.size == IntSize.Zero) withFrameNanos { }
         val image = words.toImageBitmap()
         val landing = withContext(Dispatchers.Default) { firstPixels(image) }
         shower.start(falling, landing, image.height)

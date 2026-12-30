@@ -65,5 +65,8 @@ class TrackTest {
     @Test
     fun theViewsTakeTurns() {
         assertEquals(ChartView.Walk, ChartView.Walk.next.next.next)
+        assertEquals(ChartView.Walk, ChartView.Window.nextInRound(ChartView.Window))
+        assertEquals(null, ChartView.Clock.nextInRound(ChartView.Window))
+        assertEquals(ChartView.Window, ChartView.Clock.nextInRound(ChartView.Walk))
     }
 }

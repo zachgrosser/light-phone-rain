@@ -35,6 +35,7 @@ import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
+import com.thelightphone.sdk.ui.lightClickable
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.math.abs
@@ -52,11 +53,14 @@ private const val WHEEL_DOWN = 318
 
 // hoursWide is how far a drag across the whole screen goes
 enum class ChartView(val label: String, val hoursWide: Float) {
+    Window("window", 6f),
     Walk("walk", 7.7f),
-    Clock("clock", 7f),
-    Window("window", 6f);
+    Clock("clock", 7f);
 
     val next: ChartView get() = entries[(ordinal + 1) % entries.size]
+
+    // null once every view has been shown: then it's the main screen's turn
+    fun nextInRound(first: ChartView): ChartView? = next.takeIf { it != first }
 }
 
 class ChartScreen(
@@ -64,7 +68,7 @@ class ChartScreen(
     private val forecast: Forecast,
     private val nowMs: Long,
     private val imperial: Boolean,
-    firstView: ChartView,
+    private var firstView: ChartView,
     private val onView: (ChartView) -> Unit,
 ) : SimpleLightScreen<Unit>(sealedActivity) {
     private val track = Track(forecast, nowMs, imperial)
@@ -94,8 +98,19 @@ class ChartScreen(
                 view = view,
                 onNextView = {
                     view = view.next
+                    firstView = view
                     onView(view)
                     motion.restart()
+                },
+                // Taps don't change the remembered view, or the round would skip the others next time.
+                onTap = {
+                    val next = view.nextInRound(firstView)
+                    if (next == null) {
+                        goBack()
+                    } else {
+                        view = next
+                        motion.restart()
+                    }
                 },
                 onBack = { goBack() },
             )
@@ -184,6 +199,7 @@ private fun ChartContent(
     imperial: Boolean,
     view: ChartView,
     onNextView: () -> Unit,
+    onTap: () -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = LightThemeTokens.colors
@@ -224,43 +240,45 @@ private fun ChartContent(
                 contentDescription = "Show the ${view.next.label}",
             ),
         )
-        if (view != ChartView.Clock) {
-            Column(modifier = Modifier.fillMaxWidth().padding(start = unit, end = unit, top = unit)) {
-                if (view == ChartView.Window) {
+        Column(modifier = Modifier.weight(1f).fillMaxWidth().lightClickable(onClick = onTap)) {
+            if (view != ChartView.Clock) {
+                Column(modifier = Modifier.fillMaxWidth().padding(start = unit, end = unit, top = unit)) {
+                    if (view == ChartView.Window) {
+                        LightText(
+                            text = "${dayName(fromMs, track.nowMs, offset)}${formatTime(fromMs, offset)} to ${formatTime(fromMs + WINDOW_HOURS * HOUR_MS, offset)}",
+                            variant = LightTextVariant.Detail,
+                            lighten = true,
+                        )
+                    }
+                    LightText(text = summary.headline, variant = LightTextVariant.Heading, maxLines = 2)
                     LightText(
-                        text = "${dayName(fromMs, track.nowMs, offset)}${formatTime(fromMs, offset)} to ${formatTime(fromMs + WINDOW_HOURS * HOUR_MS, offset)}",
-                        variant = LightTextVariant.Detail,
-                        lighten = true,
+                        text = summary.detail.orEmpty(),
+                        variant = if (view == ChartView.Walk) LightTextVariant.Fine else LightTextVariant.Detail,
+                        lighten = view == ChartView.Walk,
                     )
                 }
-                LightText(text = summary.headline, variant = LightTextVariant.Heading, maxLines = 2)
-                LightText(
-                    text = summary.detail.orEmpty(),
-                    variant = if (view == ChartView.Walk) LightTextVariant.Fine else LightTextVariant.Detail,
-                    lighten = view == ChartView.Walk,
-                )
             }
-        }
-        val step = track.step(track.now + (fromMs - track.nowMs) / HOUR_MS.toFloat())
-        val weather = when {
-            step == null || step.mm == 0.0 -> "Dry"
-            step.counts -> listOf(step).weather().label
-            else -> "A few drops"
-        }
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(top = if (view == ChartView.Window) unit else 0.dp)
-                .clipToBounds()
-                .semantics { contentDescription = "$time: $weather. ${summary.headline}" },
-        ) {
-            val from = track.now + motion.ahead
-            with(Sketch(this, colors.content, colors.background, measurer, textStyle, pens)) {
-                when (view) {
-                    ChartView.Walk -> walk(track, from, motion.moved, motion.pose)
-                    ChartView.Clock -> clock(track, from, motion.moved, time, weather)
-                    ChartView.Window -> window(track, from, motion.moved)
+            val step = track.step(track.now + (fromMs - track.nowMs) / HOUR_MS.toFloat())
+            val weather = when {
+                step == null || step.mm == 0.0 -> "Dry"
+                step.counts -> listOf(step).weather().label
+                else -> "A few drops"
+            }
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = if (view == ChartView.Window) unit else 0.dp)
+                    .clipToBounds()
+                    .semantics { contentDescription = "$time: $weather. ${summary.headline}" },
+            ) {
+                val from = track.now + motion.ahead
+                with(Sketch(this, colors.content, colors.background, measurer, textStyle, pens)) {
+                    when (view) {
+                        ChartView.Walk -> walk(track, from, motion.moved, motion.pose)
+                        ChartView.Clock -> clock(track, from, motion.moved, time, weather)
+                        ChartView.Window -> window(track, from, motion.moved)
+                    }
                 }
             }
         }

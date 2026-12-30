@@ -4,10 +4,10 @@ A Light Phone tool that tells you when rain is on the way.
 
 - **The main screen** is one sentence, like "Light rain at 14:20. For half an hour. Dry until then." Rain, snow or lightning falls on the words for a few seconds, more when there's more of it.
 - **Looking back:** a line at the bottom compares now with 6 hours ago, and today with yesterday. "6 hours ago" is left out when that was at night. Tap it for yesterday's weather.
-- **The next hours:** tap the sentence to see them in one of three ways. The icon at the top right switches to the next one, and Drizzle opens with the last one you used. Turn the wheel or drag to look up to 18 hours further.
+- **The next hours:** tap the sentence to see them in one of three ways. The icon at the top right switches to the next one, and Drizzle remembers it. Tapping the screen goes through them too, and then back to the main screen. Turn the wheel or drag to look up to 18 hours further.
+  - **The window:** the next 6 hours as a chart. Rain falls into it like water, snow piles up, and lightning strikes at the worst of a thunderstorm.
   - **The walk:** someone and their dog walk through the coming hours, down a street in Amsterdam. The umbrella opens when it's needed. The lower the cloud, the heavier the rain.
   - **The clock:** the next 12 hours where they are on a clock, so rain at four is at the 4. Longer strokes are heavier rain, dots are snow.
-  - **The window:** the next 6 hours as a chart. Rain falls into it like water, snow piles up, and lightning strikes at the worst of a thunderstorm.
 
   Anything fainter is a few drops at most, or rain that's unlikely.
 - **Places:** search for other places and switch between them. The list button opens them; "Here" is always first.

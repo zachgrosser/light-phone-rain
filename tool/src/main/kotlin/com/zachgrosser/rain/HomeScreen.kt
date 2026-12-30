@@ -165,7 +165,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                 state = state,
                 imperial = imperial,
                 shows = shows,
-                onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial, settings?.view ?: ChartView.Walk, viewModel::setView) }) },
+                onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial, settings?.view ?: ChartView.Window, viewModel::setView) }) },
                 onPlaces = { navigateTo({ PlacesScreen(it) }) { choice -> viewModel.select(choice.place) } },
                 onYesterday = { yesterday, offset ->
                     navigateTo({ YesterdayScreen(it, yesterday, offset, imperial) })
