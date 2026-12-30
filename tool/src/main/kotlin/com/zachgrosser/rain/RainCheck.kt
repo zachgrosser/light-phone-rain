@@ -51,9 +51,9 @@ private suspend fun checkRain(context: SealedLightContext) {
                 store.saveAlertState(action.state)
             }
             is AlertAction.Save -> store.saveAlertState(action.state)
-            AlertAction.Clear -> {
+            is AlertAction.Clear -> {
                 notifications.cancel()
-                store.saveAlertState(AlertState())
+                store.saveAlertState(action.state)
             }
             AlertAction.None -> Unit
         }
@@ -62,9 +62,11 @@ private suspend fun checkRain(context: SealedLightContext) {
     val now = LocalDateTime.now(ZoneId.systemDefault())
     if (morningDue(now, settings.morningTime, store.lastMorning())) {
         store.saveLastMorning(now.toLocalDate())
-        // a rain alert that is already showing says more than the morning summary
-        if (outlook.rainPossible && store.alertState().startMs == null) {
+        val state = store.alertState()
+        // a rain alert from just now says enough
+        if (outlook.rainPossible && !state.toldWithin(ALERT_LEAD_MS, nowMs)) {
             notifications.show(notice)
+            store.saveAlertState(state.copy(toldMs = nowMs))
         }
     }
 }

@@ -251,6 +251,6 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "America it asks Environment and Climate Change Canada about the place, without saying who's asking, " +
         "and remembers the answer for a few minutes.",
     "Alerts" to "Rainmate checks about every 15 minutes, and the phone may wait longer to save battery, " +
-        "so an alert can come late. A rain alert comes when rain is less than an hour away. The morning " +
+        "so an alert can come late. A rain alert comes when rain is less than an hour away, and at most once every 4 hours. The morning " +
         "forecast only comes on days when rain is possible.\n\nForecasts can be wrong.",
 )
