@@ -51,7 +51,7 @@ def look_up(latitude, longitude, **when):
     # {} or an empty list
     if not reply or not reply["features"]:
         return None
-    found = features[0]["properties"]
+    found = reply["features"][0]["properties"]
     return float(found["value"]), found["dim_reference_time"]
 
 

@@ -109,6 +109,11 @@ def answer(sources, target):
         except Unavailable:
             missing = True
             continue
+        except Exception as error:
+            # one broken source shouldn't stop the others, and the message could hold the location
+            log.warning("%s: %s", type(source).__name__, type(error).__name__)
+            missing = True
+            continue
         if found:
             return 200, found
     return (503, {"error": "no recent radar"}) if missing else (404, {"error": "out of range"})

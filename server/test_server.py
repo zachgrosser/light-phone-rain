@@ -2,6 +2,7 @@ import io
 import tarfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
@@ -234,6 +235,20 @@ class NorthAmericaTest(unittest.TestCase):
         self.assertEqual((200, "ECCC", 720), (status, body["source"], body["stepSeconds"]))
         self.assertEqual([0.0, 0.6, 1.2, 0.6, 0.0, 0.0], body["mm"])
         self.assertEqual(int(self.issued.timestamp()), body["start"])
+
+    def test_what_canada_sends(self):
+        def reply(text):
+            return unittest.mock.patch("urllib.request.urlopen", return_value=io.BytesIO(text))
+        with reply(b'{"features": [{"properties": {"value": 0.6, "dim_reference_time": "2026-12-30T09:18:00Z"}}]}'):
+            self.assertEqual((0.6, "2026-12-30T09:18:00Z"), eccc.look_up(40.71, -74.01))
+        for nothing in b"{}", b'{"features": []}':
+            with reply(nothing):
+                self.assertIsNone(eccc.look_up(19.43, -99.13))
+
+    def test_a_broken_source_does_not_stop_the_others(self):
+        def broken(*args, **when):
+            raise RuntimeError
+        self.assertEqual(503, server.answer([eccc.NorthAmerica(broken)], "/v1/nowcast?lat=40.71&lon=-74.01")[0])
 
     def test_answers_are_remembered(self):
         america = eccc.NorthAmerica(self.look_up)
