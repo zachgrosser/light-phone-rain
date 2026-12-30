@@ -111,7 +111,13 @@ private fun Sketch.clearSky(track: Track, from: Float, moved: Float, x: (Float) 
     val alpha = (right - left - 1).coerceIn(0f, 1f)
     if (alpha == 0f) return@forEach
     val middle = x((left + right) / 2)
-    if (sky.daylight) sun(middle, 62f, 16f, alpha) else moon(middle, 62f, 21f, alpha)
+    if (sky.daylight) {
+        sun(middle, 62f, 16f, alpha)
+    } else {
+        // the stars first, so none of them are in front of it
+        drawLater()
+        moon(middle, 62f, 21f, track.moonAt((sky.from + sky.to) / 2f), track.southern, alpha)
+    }
 }
 
 // Far, middle and near, leaning with the wind.

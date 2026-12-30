@@ -23,6 +23,7 @@ class Track(private val forecast: Forecast, val nowMs: Long, imperial: Boolean) 
         before + forecast.timeline(nowMs, untilMs)
     }
     val now = hoursAt(nowMs)
+    val southern = forecast.latitude < 0
     val end = steps.lastOrNull()?.let { hoursAt(it.endMs) } ?: now
     val furthest = (end - now - 6).coerceIn(0f, MOST_AHEAD)
 
@@ -78,6 +79,8 @@ class Track(private val forecast: Forecast, val nowMs: Long, imperial: Boolean) 
     fun hourOfDay(hour: Int): Int = Instant.ofEpochMilli(startMs + hour * HOUR_MS).atOffset(zone).hour
 
     fun temperature(hour: Int): String = temperatures[startMs + hour * HOUR_MS].orEmpty()
+
+    fun moonAt(hours: Float): Float = moonPhase(startMs + (hours * HOUR_MS).toLong())
 
     fun isDay(hours: Float): Boolean = daylight[startMs + hours.toInt() * HOUR_MS] ?: true
 }

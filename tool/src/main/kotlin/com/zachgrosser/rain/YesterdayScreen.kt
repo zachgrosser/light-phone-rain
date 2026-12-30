@@ -51,15 +51,23 @@ fun YesterdayContent(yesterday: Yesterday, utcOffsetSeconds: Int, imperial: Bool
                 .fillMaxWidth()
                 .padding(horizontal = unit),
         ) {
-            val rain = day.rainSummary(utcOffsetSeconds, imperial)
-            LightText(text = rain.headline, variant = LightTextVariant.Heading)
-            rain.detail?.let { LightText(text = it, variant = LightTextVariant.Copy) }
-            RainBars(
-                mmPerHour = day.hours.map { it.mmPerHour },
-                modifier = Modifier.padding(top = unit),
+            val degrees = day.temperatureRange(imperial)
+            LightText(
+                text = degrees,
+                // longer ones don't fit on a line that big
+                variant = if (degrees.length <= 10) LightTextVariant.Title else LightTextVariant.Subtitle,
+                maxLines = 1,
             )
-            Section("Temperature", day.temperatureRange(imperial))
             yesterday.comparison(imperial)?.let { Section("Today", it) }
+            val rain = day.rainSummary(utcOffsetSeconds, imperial)
+            Section("Rain", rain.headline)
+            rain.detail?.let { LightText(text = it, variant = LightTextVariant.Detail, lighten = true) }
+            if (day.spells.isNotEmpty()) {
+                RainBars(
+                    mmPerHour = day.hours.map { it.mmPerHour },
+                    modifier = Modifier.padding(top = unit / 2),
+                )
+            }
         }
     }
 }

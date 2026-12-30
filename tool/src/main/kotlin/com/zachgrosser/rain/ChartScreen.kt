@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.first
 private const val HOUR_MS = 3_600_000L
 private const val WINDOW_HOURS = 6
 private const val MOVING_SECONDS = 9f
-private const val PLAYED_HOURS_PER_SECOND = 0.9f
+private const val PLAYED_HOURS_PER_SECOND = 0.5f
 private const val SLOW_FRAME_NANOS = 30_000_000L
 
 // what the Light Phone III sends when the wheel turns
@@ -76,13 +76,14 @@ class ChartScreen(
     private val forecast: Forecast,
     private val nowMs: Long,
     private val imperial: Boolean,
-    private var firstView: ChartView,
+    private val firstView: ChartView,
     private val onView: (ChartView) -> Unit,
 ) : SimpleLightScreen<Unit>(sealedActivity) {
     private val track = Track(forecast, nowMs, imperial)
     private val motion = Motion(track)
     private val street = Street.at(forecast.latitude, forecast.longitude)
     private var view by mutableStateOf(firstView)
+    private var roundStart = firstView
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
@@ -98,6 +99,9 @@ class ChartScreen(
     // Rainmate always opens on the main screen
     override fun onAppPause() = goBack()
 
+    // also when Android's own Back closes this
+    override fun willHide() = onView(view)
+
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { motion.run() }
@@ -111,14 +115,14 @@ class ChartScreen(
                 view = view,
                 onNextView = {
                     view = view.next
-                    firstView = view
-                    onView(view)
+                    roundStart = view
                     motion.show()
                 },
-                // Taps don't change the remembered view, or the round would skip the others next time.
                 onTap = {
-                    val next = view.nextInRound(firstView)
+                    val next = view.nextInRound(roundStart)
                     if (next == null) {
+                        // all the way round, so the next tap starts where this round did
+                        view = roundStart
                         goBack()
                     } else {
                         view = next
@@ -182,7 +186,7 @@ class Motion(private val track: Track) {
                 withFrameNanos { now ->
                     // rain on its own doesn't need every frame
                     if (ahead == wanted && !settling && !playing && now - last < SLOW_FRAME_NANOS) return@withFrameNanos
-                    step(((now - last) / 1e9f).coerceAtMost(0.05f))
+                    step((now - last) / 1e9f)
                     last = now
                 }
             }
@@ -192,12 +196,13 @@ class Motion(private val track: Track) {
 
     private var settling = false
 
-    private fun step(seconds: Float) {
+    private fun step(passed: Float) {
+        val seconds = passed.coerceAtMost(0.05f)
         left = (left - seconds).coerceAtLeast(0f)
         val before = ahead
         // back at the start first, when it has played to the end
         if (playing && ahead - wanted < 0.5f) {
-            wanted = (wanted + seconds * PLAYED_HOURS_PER_SECOND).coerceAtMost(track.furthest)
+            wanted = (wanted + passed.coerceAtMost(0.5f) * PLAYED_HOURS_PER_SECOND).coerceAtMost(track.furthest)
             playing = wanted < track.furthest
         }
         ahead = ease(ahead, wanted, seconds * 11, 0.002f)

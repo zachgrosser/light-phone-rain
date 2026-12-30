@@ -30,8 +30,8 @@ fun Sketch.walk(mate: Mate, street: Street, track: Track, from: Float, moved: Fl
         above(ground + 2) {
             if (night) {
                 for (i in 0 until 46) dotLater(dice(i, 1) * PAGE_WIDTH, 6 + dice(i, 2) * 150, 0.6f + dice(i, 3), 0.25f + 0.4f * abs(sin(moved + i)))
-                moon(452f, 56f, 19f)
                 drawLater()
+                moon(452f, 56f, 19f, track.moonAt(from), track.southern)
             } else {
                 sun(452f, 56f, 15f)
             }
