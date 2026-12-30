@@ -77,7 +77,7 @@ private fun Sketch.weather(
 ) {
     val apart = 3.4f
     val umbrellaX = WALKER_X + mate.shelterX
-    val umbrellaWide = mate.shelterWide * open
+    val umbrellaWide = mate.shelter(open)
     for (i in (scrolled / apart).toInt() - 2..((scrolled + PAGE_WIDTH) / apart).toInt() + 8) {
         val hours = (i + dice(i)) * apart / HOUR_WIDE
         val level = track.level(hours)
