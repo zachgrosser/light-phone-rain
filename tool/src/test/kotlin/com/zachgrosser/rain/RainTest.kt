@@ -166,7 +166,7 @@ class RainTest {
     }
 
     @Test
-    fun coordinatesAreRoundedToAboutAKilometre() {
+    fun coordinatesAreRoundedToAboutAKilometer() {
         assertEquals(52.37, OpenMeteo.round(52.3676))
         assertEquals(4.9, OpenMeteo.round(4.9041))
     }

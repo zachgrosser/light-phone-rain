@@ -250,7 +250,7 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "What you search for is sent to Open-Meteo. Your places are saved on this phone. Alerts are only for " +
         "where you are.",
     "Location" to "Rainmate uses the location set on your Light dashboard, or the phone's location if " +
-        "there isn't one. It's rounded to about a kilometre and sent to " +
+        "there isn't one. It's rounded to about a kilometer and sent to " +
         "Open-Meteo. In and around the Netherlands, Belgium, Germany, the United States and Canada it's also " +
         "sent to Rainmate's own radar server, through Cloudflare. That server never writes it down. For " +
         "warnings, and for radar in North America, it asks the weather service or Bright Sky about the place, " +

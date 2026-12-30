@@ -14,7 +14,7 @@ const val NOWCAST_WINDOW_MS = 120 * MINUTE_MS
 // Less than this is a few drops, not rain.
 private const val WET_MM_PER_HOUR = 0.4
 
-// About a millimetre of snow an hour.
+// About a millimeter of snow an hour.
 private const val SNOW_MM_PER_HOUR = 0.1
 
 // A break shorter than this doesn't count as the end of the rain.

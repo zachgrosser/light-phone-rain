@@ -1,7 +1,7 @@
 package com.zachgrosser.rain
 
 // Every city with 200,000 people or more: latitude and longitude in hundredths of a degree, and about how many
-// kilometres it reaches from its centre. From Wikidata (CC0), December 2026.
+// kilometers it reaches from its center. From Wikidata (CC0), December 2026.
 internal const val BIG_CITIES = """
 6501,2547,5 6178,3435,5 6167,5082,5 6122,-14989,5 6150,2376,5 6125,7343,6 6094,7660,5 6039,532,5 5991,1074,8
 6045,2227,5 6021,2466,5 6017,2494,8 6029,2504,5 5995,3032,23 5933,1807,9 5944,2474,6 5852,3128,5 5860,4965,7
