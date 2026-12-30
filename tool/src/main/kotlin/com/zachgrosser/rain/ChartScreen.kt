@@ -2,41 +2,33 @@ package com.zachgrosser.rain
 
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
+import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
@@ -45,38 +37,44 @@ import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import java.time.Instant
 import java.time.ZoneOffset
-import java.time.format.TextStyle
-import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.sin
-import kotlin.random.Random
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 
 private const val HOUR_MS = 3_600_000L
-private const val HOURS_SHOWN = 6
-private const val HOURS_AHEAD = 24
-private const val RAIN_SECONDS = 9f
-
-// in grid units
-private const val SCALE_WIDTH = 4f
-private const val HOURS_HEIGHT = 3.2f
+private const val WINDOW_HOURS = 6
+private const val MOVING_SECONDS = 9f
+private const val SLOW_FRAME_NANOS = 30_000_000L
 
 // what the Light Phone III sends when the wheel turns
 private const val WHEEL_UP = 317
 private const val WHEEL_DOWN = 318
+
+// hoursWide is how far a drag across the whole screen goes
+enum class ChartView(val label: String, val hoursWide: Float) {
+    Walk("walk", 7.7f),
+    Clock("clock", 7f),
+    Window("window", 6f);
+
+    val next: ChartView get() = entries[(ordinal + 1) % entries.size]
+}
 
 class ChartScreen(
     sealedActivity: SealedLightActivity,
     private val forecast: Forecast,
     private val nowMs: Long,
     private val imperial: Boolean,
+    firstView: ChartView,
+    private val onView: (ChartView) -> Unit,
 ) : SimpleLightScreen<Unit>(sealedActivity) {
-    // half hours to move, later is positive
-    private val turns = Channel<Int>(Channel.UNLIMITED)
+    private val track = Track(forecast, nowMs, imperial)
+    private val motion = Motion(track)
+    private var view by mutableStateOf(firstView)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
-            WHEEL_UP -> turns.trySend(-1)
-            WHEEL_DOWN -> turns.trySend(1)
+            WHEEL_UP -> motion.moveBy(-0.5f)
+            WHEEL_DOWN -> motion.moveBy(0.5f)
             else -> return false
         }
         return true
@@ -86,73 +84,185 @@ class ChartScreen(
 
     @Composable
     override fun Content() {
-        val scroll = remember { ScrollState(0) }
-        LaunchedEffect(Unit) {
-            for (turn in turns) {
-                var steps = turn
-                while (true) steps += turns.tryReceive().getOrNull() ?: break
-                scroll.animateScrollBy(steps * scroll.viewportSize / (HOURS_SHOWN * 2f))
-            }
+        LaunchedEffect(Unit) { motion.run() }
+        DrizzleTheme {
+            ChartContent(
+                forecast = forecast,
+                track = track,
+                motion = motion,
+                imperial = imperial,
+                view = view,
+                onNextView = {
+                    view = view.next
+                    onView(view)
+                    motion.restart()
+                },
+                onBack = { goBack() },
+            )
         }
-        DrizzleTheme { ChartContent(forecast, nowMs, imperial, scroll, onBack = { goBack() }) }
+    }
+}
+
+// Where the reader is, and everything that moves. Android's animations can be switched off on a Light Phone,
+// so this counts the frames itself.
+class Motion(private val track: Track) {
+    private var wanted by mutableFloatStateOf(0f)
+    private var left by mutableFloatStateOf(MOVING_SECONDS)
+    var ahead by mutableFloatStateOf(0f)
+        private set
+    private var open by mutableFloatStateOf(if (track.counts(track.now)) 1f else 0f)
+    private var flipped by mutableFloatStateOf(if (stormy()) 1f else 0f)
+    private var stride by mutableFloatStateOf(STANDING)
+
+    // slows down to a stop, and goes on when the reader moves through the hours
+    val moved: Float get() {
+        val still = left / MOVING_SECONDS
+        return (1 - still * still) * 5 + ahead * 0.9f
+    }
+
+    val pose: Pose get() = Pose(open, flipped, stride, sin(left * 13) * left / MOVING_SECONDS)
+
+    fun moveBy(hours: Float): Float {
+        val before = wanted
+        wanted = (wanted + hours).coerceIn(0f, track.furthest)
+        return wanted - before
+    }
+
+    fun restart() {
+        left = MOVING_SECONDS
+    }
+
+    suspend fun run() {
+        while (true) {
+            var last = withFrameNanos { it }
+            while (left > 0 || ahead != wanted || settling) {
+                withFrameNanos { now ->
+                    // rain on its own doesn't need every frame
+                    if (ahead == wanted && !settling && now - last < SLOW_FRAME_NANOS) return@withFrameNanos
+                    step(((now - last) / 1e9f).coerceAtMost(0.05f))
+                    last = now
+                }
+            }
+            snapshotFlow { left > 0 || ahead != wanted }.first { it }
+        }
+    }
+
+    private var settling = false
+
+    private fun step(seconds: Float) {
+        left = (left - seconds).coerceAtLeast(0f)
+        val before = ahead
+        ahead = ease(ahead, wanted, seconds * 11, 0.002f)
+        val at = track.now + ahead
+        val openTo = if (track.counts(at)) 1f else 0f
+        val flipTo = if (stormy()) 1f else 0f
+        val strideTo = if (abs(ahead - before) > 0.0008f) 1f else STANDING
+        open = ease(open, openTo, seconds * 9)
+        flipped = ease(flipped, flipTo, seconds * 10)
+        stride = ease(stride, strideTo, seconds * 7)
+        settling = open != openTo || flipped != flipTo || stride != STANDING
+    }
+
+    private fun stormy(): Boolean {
+        val at = track.now + ahead
+        return track.counts(at) && track.kind(at) == Kind.Thunder && track.level(at) > LEVELS[0] + LEVELS[1]
+    }
+
+    private fun ease(from: Float, to: Float, part: Float, close: Float = 0.004f) =
+        if (abs(to - from) < close) to else from + (to - from) * part.coerceAtMost(1f)
+
+    private companion object {
+        const val STANDING = 0.38f
     }
 }
 
 @Composable
-fun ChartContent(forecast: Forecast, nowMs: Long, imperial: Boolean, scroll: ScrollState, onBack: () -> Unit) {
-    val unit = 1f.gridUnitsAsDp()
-    val lastMs = forecast.hours.maxOfOrNull { it.endMs } ?: nowMs
-    val endMs = minOf(nowMs + HOURS_AHEAD * HOUR_MS, lastMs).coerceAtLeast(nowMs + HOURS_SHOWN * HOUR_MS)
-    val timeline = remember(forecast, nowMs) { forecast.timeline(nowMs, endMs) }
-    // to the nearest five minutes, so the words don't change with every pixel
-    val fromMs by remember(nowMs) {
-        derivedStateOf {
-            val hours = if (scroll.viewportSize == 0) 0f else scroll.value * HOURS_SHOWN / scroll.viewportSize.toFloat()
-            if (hours == 0f) nowMs else (nowMs + (hours * HOUR_MS).toLong()) / 300_000 * 300_000
-        }
-    }
-    val toMs = minOf(fromMs + HOURS_SHOWN * HOUR_MS, endMs)
+private fun ChartContent(
+    forecast: Forecast,
+    track: Track,
+    motion: Motion,
+    imperial: Boolean,
+    view: ChartView,
+    onNextView: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val colors = LightThemeTokens.colors
+    val fromMs by remember(track) { derivedStateOf { track.msAt(track.now + motion.ahead) } }
     val offset = forecast.utcOffsetSeconds
+    val time = if (fromMs == track.nowMs) "Now" else formatTime(fromMs, offset)
+    val summary = when (view) {
+        ChartView.Walk -> walkWords(forecast, track.steps, fromMs)
+        ChartView.Clock -> chartSummary(forecast, track.steps, fromMs, fromMs + CLOCK_HOURS * HOUR_MS, imperial)
+        ChartView.Window -> chartSummary(forecast, track.steps, fromMs, fromMs + WINDOW_HOURS * HOUR_MS, imperial)
+    }
+    val title = when (view) {
+        ChartView.Walk -> dayName(fromMs, track.nowMs, offset) + time
+        ChartView.Clock -> summary.headline
+        ChartView.Window -> "Next hours"
+    }
+    val measurer = rememberTextMeasurer(cacheSize = 80)
+    val textStyle = LightThemeTokens.typography.copy
+    val pens = remember { Pens() }
+    val unit = 1f.gridUnitsAsDp()
+    var width by remember { mutableFloatStateOf(1f) }
+    val drag = remember(view) {
+        ScrollableState { pixels -> -motion.moveBy(-pixels / width * view.hoursWide) * width / view.hoursWide }
+    }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        LightTopBar(leftButton = backButton(onBack), center = LightTopBarCenter.Text("Next hours"))
-        Column(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = unit)) {
-            val summary = chartSummary(forecast, timeline, fromMs, toMs, imperial)
-            LightText(
-                text = "${dayName(fromMs, nowMs, offset)}${formatTime(fromMs, offset)} to ${formatTime(toMs, offset)}",
-                variant = LightTextVariant.Detail,
-                lighten = true,
-                modifier = Modifier.padding(top = unit),
-            )
-            LightText(text = summary.headline, variant = LightTextVariant.Heading, maxLines = 2)
-            LightText(text = summary.detail.orEmpty(), variant = LightTextVariant.Detail)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = unit)) {
-                Scale(modifier = Modifier.fillMaxSize().padding(bottom = HOURS_HEIGHT.gridUnitsAsDp()))
-                BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(start = SCALE_WIDTH.gridUnitsAsDp())) {
-                    val hour = maxWidth / HOURS_SHOWN
-                    Box(modifier = Modifier.fillMaxSize().horizontalScroll(scroll)) {
-                        Chart(
-                            timeline = timeline,
-                            forecast = forecast,
-                            fromMs = nowMs,
-                            toMs = endMs,
-                            imperial = imperial,
-                            scroll = scroll,
-                            modifier = Modifier.width(hour * ((endMs - nowMs) / HOUR_MS.toFloat())).fillMaxHeight(),
-                        )
-                    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .scrollable(drag, Orientation.Horizontal),
+    ) {
+        LightTopBar(
+            leftButton = backButton(onBack),
+            center = LightTopBarCenter.Text(title),
+            rightButton = LightBarButton.Icon(
+                painter = remember(view, colors) { ViewIcon(view.next, colors.content) },
+                onClick = onNextView,
+                contentDescription = "Show the ${view.next.label}",
+            ),
+        )
+        if (view != ChartView.Clock) {
+            Column(modifier = Modifier.fillMaxWidth().padding(start = unit, end = unit, top = unit)) {
+                if (view == ChartView.Window) {
+                    LightText(
+                        text = "${dayName(fromMs, track.nowMs, offset)}${formatTime(fromMs, offset)} to ${formatTime(fromMs + WINDOW_HOURS * HOUR_MS, offset)}",
+                        variant = LightTextVariant.Detail,
+                        lighten = true,
+                    )
+                }
+                LightText(text = summary.headline, variant = LightTextVariant.Heading, maxLines = 2)
+                LightText(
+                    text = summary.detail.orEmpty(),
+                    variant = if (view == ChartView.Walk) LightTextVariant.Fine else LightTextVariant.Detail,
+                    lighten = view == ChartView.Walk,
+                )
+            }
+        }
+        val step = track.step(track.now + (fromMs - track.nowMs) / HOUR_MS.toFloat())
+        val weather = when {
+            step == null || step.mm == 0.0 -> "Dry"
+            step.counts -> listOf(step).weather().label
+            else -> "A few drops"
+        }
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(top = if (view == ChartView.Window) unit else 0.dp)
+                .clipToBounds()
+                .semantics { contentDescription = "$time: $weather. ${summary.headline}" },
+        ) {
+            val from = track.now + motion.ahead
+            with(Sketch(this, colors.content, colors.background, measurer, textStyle, pens)) {
+                when (view) {
+                    ChartView.Walk -> walk(track, from, motion.moved, motion.pose)
+                    ChartView.Clock -> clock(track, from, motion.moved, time, weather)
+                    ChartView.Window -> window(track, from, motion.moved)
                 }
             }
-            LightText(
-                text = if (fromMs == nowMs && endMs > toMs) {
-                    "Turn the wheel or drag to look further ahead"
-                } else {
-                    "Updated ${formatTime(forecast.fetchedAtMs, offset)}" + if (forecast.fromRadar) ", KNMI radar" else ""
-                },
-                variant = LightTextVariant.Detail,
-                lighten = true,
-                modifier = Modifier.padding(bottom = unit),
-            )
         }
     }
 }
@@ -160,220 +270,4 @@ fun ChartContent(forecast: Forecast, nowMs: Long, imperial: Boolean, scroll: Scr
 private fun dayName(ms: Long, nowMs: Long, utcOffsetSeconds: Int): String {
     fun date(at: Long) = Instant.ofEpochMilli(at).atOffset(ZoneOffset.ofTotalSeconds(utcOffsetSeconds)).toLocalDate()
     return if (date(ms) == date(nowMs)) "" else "Tomorrow, "
-}
-
-// Stays put while the hours scroll.
-@Composable
-private fun Scale(modifier: Modifier = Modifier) {
-    val color = LightThemeTokens.colors.contentSecondary
-    Box(modifier = modifier) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            var y = size.height
-            for (level in LEVELS) {
-                y -= size.height * level
-                if (y > 1) drawLine(color.copy(alpha = 0.5f), Offset(0f, y), Offset(10.dp.toPx(), y), 1.dp.toPx())
-            }
-        }
-        Column(modifier = Modifier.fillMaxHeight()) {
-            for ((name, level) in listOf("Light", "Medium", "Heavy").zip(LEVELS).reversed()) {
-                Box(modifier = Modifier.weight(level), contentAlignment = Alignment.CenterStart) {
-                    LightText(text = name, variant = LightTextVariant.Detail, lighten = true)
-                }
-            }
-        }
-    }
-}
-
-// The same kind of weather, and either all worth mentioning or not.
-private data class Stretch(val kind: Kind, val counts: Boolean, val fromMs: Long, val toMs: Long)
-
-@Composable
-private fun Chart(
-    timeline: List<Period>,
-    forecast: Forecast,
-    fromMs: Long,
-    toMs: Long,
-    imperial: Boolean,
-    scroll: ScrollState,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LightThemeTokens.colors
-    val zone = ZoneOffset.ofTotalSeconds(forecast.utcOffsetSeconds)
-    val firstHour = Instant.ofEpochMilli(fromMs).atOffset(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)
-    val hours = generateSequence(firstHour) { it.plusHours(1) }
-        .takeWhile { it.toInstant().toEpochMilli() < toMs }.toList()
-    val stretches = remember(timeline) {
-        timeline.fold(emptyList<Stretch>()) { all, step ->
-            val last = all.lastOrNull()
-            if (last?.kind == step.kind && last.counts == step.counts) all.dropLast(1) + last.copy(toMs = step.endMs)
-            else all + Stretch(step.kind, step.counts, step.startMs, step.endMs)
-        }
-    }
-    var fallen by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
-        while (fallen < RAIN_SECONDS) withFrameNanos { fallen = (it - start) / 1e9f }
-    }
-    val degrees = forecast.temperatures.associate { it.atMs to degrees(it.celsius, imperial) }
-
-    Column(modifier = modifier) {
-        Canvas(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            fun x(ms: Long) = (ms - fromMs).toFloat() / (toMs - fromMs) * size.width
-            val line = 1.dp.toPx()
-            hours.forEach {
-                val at = x(it.toInstant().toEpochMilli())
-                drawLine(colors.contentSecondary.copy(alpha = 0.35f), Offset(at, 0f), Offset(at, size.height), line)
-            }
-            if (timeline.isEmpty()) return@Canvas
-            val edges = listOf(0f) + timeline.map { x(it.endMs) }
-            val wetness = timeline.map { if (it.counts) 2 else if (it.mm > 0) 1 else 0 }
-            val points = curvePoints(edges, timeline.map { levelOf(it) }, wetness)
-            val smooth = SmoothLine(points)
-            val still = (fallen / RAIN_SECONDS).coerceIn(0f, 1f)
-            // slows to a stop, and goes on when the reader moves through the hours
-            val phase = (1 - (1 - still) * (1 - still)) * 3.2f + scroll.value / size.height * 0.8f
-            val shown = scroll.value.toFloat()..(scroll.value + scroll.viewportSize).toFloat()
-            val ripple = 1.5.dp.toPx() * (1 - still)
-            fun surface(at: Float): Float {
-                val level = smooth.at(at)
-                val wave = sin(at / 9.dp.toPx() + fallen * 5) * ripple * (level * 8).coerceAtMost(1f)
-                return size.height * (1 - level) + wave
-            }
-            stretches.forEach { stretch ->
-                val left = maxOf(x(stretch.fromMs), shown.start)
-                val right = minOf(x(stretch.toMs), shown.endInclusive)
-                if (right <= left) return@forEach
-                val snow = stretch.kind == Kind.Snow
-                val strength = if (stretch.counts) 1f else 0.45f
-                val step = 2.dp.toPx()
-                val across = generateSequence(left) { it + step }.takeWhile { it < right }.toList() + right
-                fun trace(depth: Float) = Path().apply {
-                    across.forEachIndexed { i, at ->
-                        val y = size.height - (size.height - surface(at)) * depth
-                        if (i == 0) moveTo(at, y) else lineTo(at, y)
-                    }
-                }
-                val top = trace(1f)
-                if (snow) {
-                    val bank = Path().apply {
-                        addPath(top)
-                        lineTo(right, size.height)
-                        lineTo(left, size.height)
-                        close()
-                    }
-                    drawPath(bank, colors.content.copy(alpha = if (stretch.counts) 0.92f else 0.3f))
-                } else {
-                    // deeper water is darker
-                    for (depth in 1..4) {
-                        drawPath(trace(1 - depth * 0.2f), colors.content.copy(alpha = (0.5f - depth * 0.09f) * strength), style = Stroke(line))
-                    }
-                    drawPath(top, colors.content.copy(alpha = strength), style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
-                }
-                if (snow) {
-                    hours.map { x(it.toInstant().toEpochMilli()) }.filter { it in left..right }.forEach {
-                        drawLine(colors.background.copy(alpha = 0.7f), Offset(it, surface(it)), Offset(it, size.height), line)
-                    }
-                }
-                fall(left, right, phase, snow, colors.content.copy(alpha = strength), smooth, ::surface)
-            }
-            stretches.filter { it.kind == Kind.Thunder && it.counts }.forEach { stretch ->
-                val peak = points
-                    .filter { it.x in x(stretch.fromMs)..x(stretch.toMs) }
-                    .maxByOrNull { it.level } ?: return@forEach
-                bolt(colors.content, Offset(peak.x, surface(peak.x)))
-            }
-            drawLine(colors.content, Offset(0f, size.height), Offset(size.width, size.height), line)
-        }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(HOURS_HEIGHT.gridUnitsAsDp())) {
-            val wide = maxWidth
-            val hourWide = wide * (HOUR_MS / (toMs - fromMs).toFloat())
-            hours.forEach { hour ->
-                val ms = hour.toInstant().toEpochMilli()
-                // too close to an edge to fit
-                if (ms - fromMs < HOUR_MS / 2 || toMs - ms < HOUR_MS / 2) return@forEach
-                val share = (ms - fromMs).toFloat() / (toMs - fromMs)
-                Column(
-                    modifier = Modifier
-                        .offset(x = wide * share - hourWide / 2)
-                        .width(hourWide)
-                        // fades out instead of being cut off at the edge
-                        .graphicsLayer {
-                            val at = (wide * share).toPx() - scroll.value
-                            val room = minOf(at, scroll.viewportSize - at) / (hourWide / 2).toPx()
-                            alpha = ((room - 0.5f) * 3).coerceIn(0f, 1f)
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    LightText(
-                        text = if (hour.hour == 0) hour.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) else formatTime(ms, forecast.utcOffsetSeconds),
-                        variant = LightTextVariant.Detail,
-                        maxLines = 1,
-                    )
-                    // only when it changes
-                    val before = degrees[ms - HOUR_MS].takeIf { ms - HOUR_MS - fromMs >= HOUR_MS / 2 }
-                    LightText(
-                        text = degrees[ms]?.takeIf { it != before }?.let { "$it°" }.orEmpty(),
-                        variant = LightTextVariant.Detail,
-                        lighten = true,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// Drops or flakes on their way down to the line. The heavier it is, the more there are.
-private fun DrawScope.fall(
-    left: Float,
-    right: Float,
-    phase: Float,
-    snow: Boolean,
-    color: Color,
-    line: SmoothLine,
-    surface: (Float) -> Float,
-) {
-    val apart = (if (snow) 5f else 2.5f).dp.toPx()
-    for (column in (left / apart).toInt()..(right / apart).toInt()) {
-        val dice = Random(column)
-        val x = (column + dice.nextFloat()) * apart
-        val turn = dice.nextFloat()
-        val start = dice.nextFloat()
-        val speed = 0.8f + dice.nextFloat() * 0.4f
-        if (x < left || x > right) continue
-        val level = line.at(x)
-        if (level <= 0f || turn > 0.12f + level * 0.88f) continue
-        val ground = surface(x)
-        val part = (start + phase * speed * if (snow) 0.35f else 1f) % 1f
-        if (snow) {
-            val y = part * ground
-            drawCircle(color.copy(alpha = color.alpha * 0.8f), (1f + start * 0.8f).dp.toPx(), Offset(x + sin(part * 9 + start * 6) * apart, y))
-            continue
-        }
-        val long = (6 + level * 16).dp.toPx()
-        val y = part * (ground + long) - long
-        // the last bit of the way is the splash
-        if (y + long > ground) {
-            val out = 2.dp.toPx() + (y + long - ground) / long * 3.dp.toPx()
-            val up = ground - 3.dp.toPx()
-            drawLine(color, Offset(x - out, up), Offset(x - out - 1.5.dp.toPx(), up - 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
-            drawLine(color, Offset(x + out, up), Offset(x + out + 1.5.dp.toPx(), up - 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
-        }
-        drawLine(
-            color.copy(alpha = color.alpha * 0.65f),
-            Offset(x, y.coerceAtLeast(0f)),
-            Offset(x, minOf(y + long, ground)),
-            1.dp.toPx(),
-            StrokeCap.Round,
-        )
-    }
-}
-
-// From the top of the chart to the water.
-private fun DrawScope.bolt(color: Color, tip: Offset) {
-    val lean = (tip.y * 0.08f).coerceIn(4.dp.toPx(), 14.dp.toPx())
-    val points = listOf(2.2f to 0f, 0.6f to 0.38f, 2f to 0.42f, 0.3f to 0.72f, 1.4f to 0.75f, 0f to 1f)
-        .map { (across, down) -> Offset(tip.x + across * lean, tip.y * down) }
-    val path = Path().apply { points.forEachIndexed { i, at -> if (i == 0) moveTo(at.x, at.y) else lineTo(at.x, at.y) } }
-    drawPath(path, color, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
 }

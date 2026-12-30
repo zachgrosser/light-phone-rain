@@ -226,21 +226,51 @@ fun Forecast.timeline(nowMs: Long, untilMs: Long): List<Period> {
         hours.sortedBy { it.startMs }.mapNotNull { it.between(nearEnd, untilMs) }
 }
 
-private fun Period.between(fromMs: Long, toMs: Long): Period? {
+internal fun Period.between(fromMs: Long, toMs: Long): Period? {
     val start = maxOf(startMs, fromMs)
     val end = minOf(endMs, toMs)
     return if (end <= start) null else copy(startMs = start, endMs = end, mm = mm * (end - start) / (endMs - startMs))
+}
+
+// Only a break of less than 15 minutes is ignored here.
+private fun List<Period>.shortSpells(): List<WetSpell> {
+    val spells = mutableListOf<MutableList<Period>>()
+    for (step in filter { it.counts }) {
+        val current = spells.lastOrNull()
+        if (current != null && step.startMs - current.last().endMs < 15 * MINUTE_MS) current += step else spells += mutableListOf(step)
+    }
+    return spells.map { spell -> WetSpell(spell.first().startMs, spell.last().endMs, spell.weather()) }
+}
+
+// What to do at one moment, and what comes after it.
+fun walkWords(forecast: Forecast, steps: List<Period>, atMs: Long): Summary {
+    val step = steps.firstOrNull { atMs in it.startMs until it.endMs }
+    val spells = steps.shortSpells()
+    val current = spells.firstOrNull { atMs in it.startMs until it.endMs }
+    val next = spells.firstOrNull { it.startMs > atMs }
+    val headline = when {
+        current == null -> if (step != null && step.mm > 0) "Just a few drops" else "No umbrella needed"
+        step?.kind == Kind.Thunder -> "Hold on to your umbrella"
+        step?.kind == Kind.Snow -> "Wrap up warm"
+        step?.kind == Kind.FreezingRain -> "Careful, it's icy"
+        step != null && intensityOf(step.mmPerHour) == Intensity.Heavy -> "Umbrella up, big puddles"
+        else -> "Umbrella up"
+    }
+    val lastMs = steps.lastOrNull()?.endMs ?: atMs
+    val detail = when {
+        current != null && current.endMs >= lastMs -> "${current.weather.label} for hours"
+        current != null -> "${current.weather.label} until ${forecast.hour(current.endMs)}"
+        next != null -> "${next.weather.label} ${if (next.startMs - atMs > 12 * HOUR_MS) "much later" else "at ${forecast.hour(next.startMs)}"}"
+        else -> "It stays dry"
+    }
+    return Summary(headline, detail)
 }
 
 // The part of the chart that's on screen, in words.
 fun chartSummary(forecast: Forecast, timeline: List<Period>, fromMs: Long, toMs: Long, imperial: Boolean): Summary {
     val steps = timeline.mapNotNull { it.between(fromMs, toMs) }
     val wet = steps.filter { it.counts }
-    val spells = wet.fold(emptyList<Spell>()) { spells, step ->
-        val last = spells.lastOrNull()
-        if (last != null && step.startMs - last.endMs < 15 * MINUTE_MS) spells.dropLast(1) + last.copy(endMs = step.endMs)
-        else spells + Spell(step.startMs, step.endMs)
-    }
+    val spells = steps.shortSpells()
     val headline = if (spells.isEmpty()) {
         "Dry"
     } else {
@@ -263,6 +293,9 @@ fun chartSummary(forecast: Forecast, timeline: List<Period>, fromMs: Long, toMs:
         else -> "${warmth.min()}° to ${warmth.max()}°"
     }
     val snow = wet.isNotEmpty() && wet.weather().kind == Kind.Snow
-    val chance = steps.mapNotNull { it.chance }.maxOrNull()?.let { "$it% chance of ${if (snow) "snow" else "rain"}" }
+    val chance = steps.mapNotNull { it.chance }.maxOrNull()?.let {
+        val what = if (spells.size > 1) wet.weather().label.lowercase() else if (snow) "snow" else "rain"
+        "$it% chance of $what"
+    }
     return Summary(headline, listOfNotNull(temperature, chance).joinToString(", ").ifEmpty { null })
 }

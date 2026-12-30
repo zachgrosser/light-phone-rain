@@ -64,21 +64,26 @@ fun smoothSlopes(x: List<Float>, y: List<Float>): List<Float> {
     return slopes.toList()
 }
 
-class SmoothLine(private val points: List<CurvePoint>) {
-    private val slopes = smoothSlopes(points.map { it.x }, points.map { it.level })
+class SmoothLine(points: List<CurvePoint>) {
+    private val xs = FloatArray(points.size) { points[it].x }
+    private val levels = FloatArray(points.size) { points[it].level }
+    private val slopes = smoothSlopes(xs.asList(), levels.asList())
 
     fun at(x: Float): Float {
-        if (points.isEmpty()) return 0f
-        val next = points.indexOfFirst { it.x > x }
-        if (next < 0) return points.last().level
-        if (next == 0) return points.first().level
-        val a = points[next - 1]
-        val b = points[next]
-        val wide = b.x - a.x
-        val t = (x - a.x) / wide
+        if (xs.isEmpty()) return 0f
+        if (x <= xs.first()) return levels.first()
+        if (x >= xs.last()) return levels.last()
+        var low = 0
+        var high = xs.lastIndex
+        while (high - low > 1) {
+            val middle = (low + high) / 2
+            if (xs[middle] <= x) low = middle else high = middle
+        }
+        val wide = xs[high] - xs[low]
+        val t = (x - xs[low]) / wide
         val t2 = t * t
         val t3 = t2 * t
-        return (2 * t3 - 3 * t2 + 1) * a.level + (t3 - 2 * t2 + t) * wide * slopes[next - 1] +
-            (3 * t2 - 2 * t3) * b.level + (t3 - t2) * wide * slopes[next]
+        return (2 * t3 - 3 * t2 + 1) * levels[low] + (t3 - 2 * t2 + t) * wide * slopes[low] +
+            (3 * t2 - 2 * t3) * levels[high] + (t3 - t2) * wide * slopes[high]
     }
 }

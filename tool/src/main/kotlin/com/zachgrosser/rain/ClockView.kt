@@ -1,0 +1,79 @@
+package com.zachgrosser.rain
+
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
+
+const val CLOCK_HOURS = 12
+private const val RIM = 222f
+private const val INNER = 112f
+private const val STROKES_PER_HOUR = 22
+
+// The next twelve hours where they are on a clock: rain at four is at the 4. Longer strokes are heavier rain.
+fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather: String) {
+    val middleX = PAGE_WIDTH / 2
+    val middleY = pageHeight / 2
+    // on a wider, shorter screen the whole clock gets smaller
+    val fit = (middleY / 256).coerceAtMost(1f)
+    val to = minOf(from + CLOCK_HOURS, track.end)
+    val firstHour = track.hourOfDay(0)
+    fun angle(hours: Float) = (hours + firstHour) / CLOCK_HOURS * TURN - TURN / 4
+    fun x(hours: Float, radius: Float) = middleX + cos(angle(hours)) * radius * fit
+    fun y(hours: Float, radius: Float) = middleY + sin(angle(hours)) * radius * fit
+    // faint next to the hand, where the twelve hours start again
+    fun near(hours: Float) = ((from + CLOCK_HOURS - hours) / 0.7f).coerceIn(0f, 1f) * ((hours - from) / 0.12f).coerceIn(0f, 1f)
+    val hours = ceil(from).toInt() until ceil(from).toInt() + CLOCK_HOURS
+
+    page {
+        for (i in ceil(from * 12).toInt() until (to * 12).toInt()) {
+            val at = i / 12f
+            if (track.level(at) > 0.01f) continue
+            val whole = i % 12 == 0
+            dotLater(x(at, RIM - 1), y(at, RIM - 1), if (whole) 2.2f else 1f, (if (whole) 1f else 0.5f) * near(at))
+        }
+        for (i in ceil(from * STROKES_PER_HOUR).toInt() until (to * STROKES_PER_HOUR).toInt()) {
+            val at = i / STROKES_PER_HOUR.toFloat()
+            val level = track.level(at)
+            if (level <= 0.01f) continue
+            val strength = (if (track.counts(at)) 1f else 0.42f) * near(at)
+            val uneven = dice(i, 3)
+            val long = level * (RIM - INNER - 8) * (0.8f + uneven * 0.2f)
+            val odd = i % 2 != 0
+            val snow = track.kind(at) == Kind.Snow
+            if (snow) {
+                var down = if (odd) 3.5f else 0f
+                while (down < long) {
+                    dotLater(x(at, RIM - 2 - down), y(at, RIM - 2 - down), 2.3f - down / long * 1.1f, strength * 0.95f)
+                    down += 7
+                }
+            } else {
+                later(x(at, RIM), y(at, RIM), x(at, RIM - long), y(at, RIM - long), if (odd) 1.3f else 2.5f, if (odd) strength * 0.75f else strength)
+            }
+            if (i % 3 == 0) {
+                val part = (uneven + moved * 0.3f) % 1
+                val radius = RIM - long - part * (RIM - INNER - long)
+                dotLater(x(at, radius), y(at, radius), 1.6f, strength * (1 - part) * 0.9f)
+            }
+        }
+        drawLater()
+        track.strikes.filter { it > from && it < to }.forEach { at ->
+            val bolt = floatArrayOf(
+                x(at, RIM + 1), y(at, RIM + 1), x(at + 0.12f, 178f), y(at + 0.12f, 178f),
+                x(at - 0.12f, 172f), y(at - 0.12f, 172f), x(at + 0.06f, INNER + 4), y(at + 0.06f, INNER + 4),
+            )
+            stroke(15f, near(at), paper) { through(bolt) }
+            stroke(5f, near(at)) { through(bolt) }
+        }
+        line(x(from, INNER + 4), y(from, INNER + 4), x(from, RIM + 4), y(from, RIM + 4), 16f, color = paper)
+        line(x(from, INNER + 4), y(from, INNER + 4), x(from, RIM + 2), y(from, RIM + 2), 5f)
+        dot(x(from, INNER + 4), y(from, INNER + 4), 7f)
+    }
+    hours.forEach {
+        val at = it.toFloat()
+        val alpha = 0.25f + 0.75f * near(at)
+        label(track.hourOfDay(it).toString().padStart(2, '0'), x(at, RIM + 23), y(at, RIM + 23) + 7, 21f * fit, alpha)
+        label(track.temperature(it), x(at, INNER - 14), y(at, INNER - 14) + 6, 17f * fit, 0.75f * alpha)
+    }
+    label(time, middleX, middleY + 4, 42f * fit)
+    label(weather, middleX, middleY + 31 * fit, 19f * fit, 0.8f)
+}

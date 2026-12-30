@@ -169,4 +169,27 @@ class WordsTest {
         assertEquals("Then maybe a little more, up to 10°", outlook(forecast, now, imperial = false).detail)
         assertEquals("Dry", chartSummary(forecast, forecast.timeline(now, at(24)), at(12), at(18), false).headline)
     }
+
+    @Test
+    fun whatToDoOnTheWalk() {
+        val now = at(8)
+        val forecast = forecast(now, today = mapOf(10 to 1.0, 11 to 9.0, 15 to 0.2))
+        val steps = Track(forecast, now, imperial = false).steps
+        fun words(hour: Int) = walkWords(forecast, steps, at(hour)).let { it.headline to it.detail }
+        assertEquals("No umbrella needed" to "Heavy rain at 10:00", words(8))
+        assertEquals("Umbrella up" to "Heavy rain until 12:00", words(10))
+        assertEquals("Umbrella up, big puddles" to "Heavy rain until 12:00", words(11))
+        assertEquals("Just a few drops" to "It stays dry", words(15))
+        val storm = forecast.with(Kind.Thunder)
+        assertEquals("Hold on to your umbrella", walkWords(storm, Track(storm, now, false).steps, at(11)).headline)
+    }
+
+    @Test
+    fun onAndOffSaysHowMuch() {
+        val now = at(8)
+        val forecast = forecast(now, today = mapOf(9 to 1.0, 12 to 1.0))
+        val summary = chartSummary(forecast, Track(forecast, now, false).steps, now, at(14), imperial = false)
+        assertEquals("On and off 09:00 to 13:00", summary.headline)
+        assertTrue(summary.detail.orEmpty().endsWith("chance of light rain"), summary.detail)
+    }
 }

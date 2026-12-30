@@ -28,6 +28,19 @@ private fun forecast(quarters: List<Period> = emptyList(), hours: List<Period> =
 
 class RainTest {
     @Test
+    fun daylightIsForTheStartOfTheHour() {
+        val hourly = OpenMeteoSeries(
+            time = listOf("2026-12-11T08:00", "2026-12-11T09:00", "2026-12-11T10:00"),
+            precipitation = listOf(0.0, 0.0, 0.0),
+            isDay = listOf(0, 0, 1),
+        )
+        val response = OpenMeteoResponse(hourly = hourly)
+        assertEquals(listOf(false, false), response.toForecast(52.37, 4.9, 0).hours.drop(1).map { it.daylight })
+        val later = response.copy(hourly = hourly.copy(isDay = listOf(0, 1, 1)))
+        assertEquals(listOf(false, true), later.toForecast(52.37, 4.9, 0).hours.drop(1).map { it.daylight })
+    }
+
+    @Test
     fun parsesOpenMeteoPeriodsEndingAtTheirTimestamp() {
         val body = """
             {"utc_offset_seconds":3600,

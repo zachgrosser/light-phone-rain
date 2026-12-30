@@ -83,6 +83,10 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
         if (place != _state.value.place) _state.value = HomeState(place = place)
     }
 
+    fun setView(view: ChartView) {
+        viewModelScope.launch { store.setView(view) }
+    }
+
     fun refresh() {
         refreshing?.cancel()
         refreshing = viewModelScope.launch {
@@ -161,7 +165,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                 state = state,
                 imperial = imperial,
                 shows = shows,
-                onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial) }) },
+                onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial, settings?.view ?: ChartView.Walk, viewModel::setView) }) },
                 onPlaces = { navigateTo({ PlacesScreen(it) }) { choice -> viewModel.select(choice.place) } },
                 onYesterday = { yesterday, offset ->
                     navigateTo({ YesterdayScreen(it, yesterday, offset, imperial) })
