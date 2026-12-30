@@ -5,9 +5,22 @@ import kotlinx.serialization.Serializable
 private const val MINUTE_MS = 60_000L
 private const val TOO_OLD_MS = 30 * MINUTE_MS
 
-// Roughly the Netherlands and Belgium. Nobody else's location is sent to the radar server.
+private class Box(val latitudes: ClosedRange<Double>, val longitudes: ClosedRange<Double>)
+
+private val radarBoxes = listOf(
+    // the Netherlands and Belgium
+    Box(49.4..53.8, 2.4..7.4),
+    // Germany
+    Box(47.2..55.1, 5.8..15.1),
+    // the United States and the south of Canada, then Alaska and Hawaii
+    Box(24.4..60.0, -141.0..-52.0),
+    Box(54.0..71.5, -170.0..-129.0),
+    Box(18.8..22.4, -160.4..-154.7),
+)
+
+// Nobody else's location is sent to the radar server.
 fun mayHaveRadar(latitude: Double, longitude: Double): Boolean =
-    latitude in 49.4..53.8 && longitude in 2.4..7.4
+    radarBoxes.any { latitude in it.latitudes && longitude in it.longitudes }
 
 @Serializable
 internal data class RadarResponse(
@@ -25,7 +38,7 @@ internal fun RadarResponse.toPeriods(nowMs: Long): List<Period>? {
     }
 }
 
-// The radar stops a little short of two hours from now, so Open-Meteo fills in the end.
+// The radar stops one to two hours from now, so Open-Meteo fills in the end.
 fun Forecast.withRadar(radar: List<Period>): Forecast {
     val radarEnd = radar.last().endMs
     val rest = soon.filter { it.endMs > radarEnd }.map {

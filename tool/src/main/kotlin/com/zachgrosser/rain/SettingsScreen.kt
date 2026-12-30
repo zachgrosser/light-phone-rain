@@ -232,9 +232,13 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "such as KNMI in the Netherlands and DWD in Germany, and picks the most detailed one for where you are.\n\n" +
         "The 15-minute forecast is most detailed in Europe and North America. Elsewhere it's worked out " +
         "from hourly forecasts.",
-    "Radar" to "In the Netherlands and most of Belgium, the next 2 hours come from KNMI's rain radar. " +
-        "Source: KNMI (https://dataplatform.knmi.nl), under CC BY 4.0, averaged over 3 by 3 km. If the radar " +
-        "can't be reached, Rainmate uses Open-Meteo.",
+    "Radar" to "In some countries the next hour or two comes from rain radar. If there's none, or it can't be " +
+        "reached, Rainmate uses Open-Meteo.\n\n" +
+        "The Netherlands and most of Belgium: KNMI (https://dataplatform.knmi.nl), under CC BY 4.0, averaged " +
+        "over 3 by 3 km.\n\n" +
+        "Germany: Deutscher Wetterdienst (https://www.dwd.de), under CC BY 4.0, averaged over 3 by 3 km.\n\n" +
+        "The United States and Canada: Data Source: Environment and Climate Change Canada " +
+        "(https://eccc-msc.github.io/open-data/en/licence/), turned from mm per hour into mm.",
     "Yesterday" to "Yesterday's weather is worked out by the same weather models, so it's a close estimate, " +
         "not a measurement.",
     "Places" to "Place names come from GeoNames (https://www.geonames.org), under CC BY 4.0, through Open-Meteo. " +
@@ -242,8 +246,10 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "where you are.",
     "Location" to "Rainmate uses the location set on your Light dashboard, or the phone's location if " +
         "there isn't one. It's rounded to about a kilometre and sent to " +
-        "Open-Meteo. In and around the Netherlands and Belgium it's also sent to Rainmate's own radar server, " +
-        "through Cloudflare. That server doesn't save it.",
+        "Open-Meteo. In and around the Netherlands, Belgium, Germany, the United States and Canada it's also " +
+        "sent to Rainmate's own radar server, through Cloudflare. That server never writes it down. In North " +
+        "America it asks Environment and Climate Change Canada about the place, without saying who's asking, " +
+        "and remembers the answer for a few minutes.",
     "Alerts" to "Rainmate checks about every 15 minutes, and the phone may wait longer to save battery, " +
         "so an alert can come late. A rain alert comes when rain is less than an hour away. The morning " +
         "forecast only comes on days when rain is possible.\n\nForecasts can be wrong.",
