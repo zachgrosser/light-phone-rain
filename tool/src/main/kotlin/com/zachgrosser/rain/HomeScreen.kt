@@ -1,17 +1,13 @@
 package com.zachgrosser.rain
 
 import android.Manifest
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,9 +16,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
@@ -39,6 +34,7 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
+import com.thelightphone.sdk.ui.designVerticalPxToSp
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import java.time.Instant
@@ -53,6 +49,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val REFRESH_AFTER_MS = 5 * 60_000L
+private const val STALE_AFTER_MS = 30 * 60_000L
+
+// between LightOS's subtitle (52) and title (115)
+private const val HEADLINE_SIZE = 62f
 
 data class HomeState(
     // null is wherever the user is
@@ -110,7 +110,7 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
                 }
                 return@launch
             }
-            val result = OpenMeteo.fetch(location.first, location.second)
+            val result = fetchForecast(location.first, location.second)
             ensureActive()
             result
                 .onSuccess { forecast ->
@@ -160,6 +160,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
             HomeContent(
                 state = state,
                 imperial = imperial,
+                shows = shows,
+                onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial) }) },
                 onPlaces = { navigateTo({ PlacesScreen(it) }) { choice -> viewModel.select(choice.place) } },
                 onYesterday = { yesterday, offset ->
                     navigateTo({ YesterdayScreen(it, yesterday, offset, imperial) })
@@ -177,6 +179,9 @@ private suspend fun granted(permission: String): Boolean =
 fun HomeContent(
     state: HomeState,
     imperial: Boolean,
+    // goes up each time the screen shows, so the rain starts again
+    shows: Int,
+    onChart: (Forecast, Long) -> Unit,
     onPlaces: () -> Unit,
     onYesterday: (Yesterday, Int) -> Unit,
     onSettings: () -> Unit,
@@ -208,103 +213,74 @@ fun HomeContent(
             Message(if (state.loading) "Checking for rain…" else state.problem.orEmpty())
             return@Column
         }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = unit),
-        ) {
-            val offset = forecast.utcOffsetSeconds
-            val soon = nowcast(forecast, nowMs).summary(nowMs, offset)
-            LightText(text = "Next 2 hours", variant = LightTextVariant.Detail, lighten = true)
-            LightText(text = soon.headline, variant = LightTextVariant.Heading)
-            soon.detail?.let { LightText(text = it, variant = LightTextVariant.Copy) }
-            val slots = forecast.quarterHours
-                .filter { it.endMs > nowMs }
-                .sortedBy { it.startMs }
-                .take((NOWCAST_WINDOW_MS / (15 * 60_000)).toInt())
-            if (slots.isNotEmpty()) {
-                RainBars(
-                    mmPerHour = slots.map { it.mm * 4 },
-                    from = "Now",
-                    to = formatTime(slots.last().endMs, offset),
-                    modifier = Modifier.padding(top = unit),
-                )
-            }
-
-            val today = dayOutlook(forecast, nowMs).summary(offset)
-            LightText(
-                text = "Rest of today",
-                variant = LightTextVariant.Detail,
-                lighten = true,
-                modifier = Modifier.padding(top = 1.5f.gridUnitsAsDp()),
-            )
-            LightText(text = today.headline, variant = LightTextVariant.Copy)
-            today.detail?.let { LightText(text = it, variant = LightTextVariant.Detail) }
-
-            yesterday(forecast, nowMs)?.let { yesterday ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .lightClickable { onYesterday(yesterday, offset) }
-                        .padding(top = unit),
-                ) {
-                    LightText(text = "Yesterday", variant = LightTextVariant.Detail, lighten = true)
-                    LightText(
-                        text = yesterday.day.rainSummary(offset, imperial).headline,
-                        variant = LightTextVariant.Copy,
-                    )
+        val offset = forecast.utcOffsetSeconds
+        val outlook = outlook(forecast, nowMs, imperial)
+        val lookBack = lookBack(forecast, nowMs, imperial)
+        val phoneOffset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(nowMs)).totalSeconds
+        val status = when {
+            state.problem != null -> state.problem
+            state.loading && nowMs - forecast.fetchedAtMs > STALE_AFTER_MS -> "Updating…"
+            state.place != null && offset != phoneOffset -> "It's ${formatTime(nowMs, offset)} there"
+            else -> null
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            RainOnWords(
+                falling = falling(forecast, nowMs),
+                key = shows to outlook,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // centered, a touch high, so one line and four lines both look right
+                    Box(
+                        contentAlignment = BiasAlignment(-1f, -0.12f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .lightClickable(onClickLabel = "Show the next hours") { onChart(forecast, nowMs) }
+                            .padding(horizontal = unit),
+                    ) {
+                        Column {
+                            BasicText(
+                                text = outlook.headline,
+                                style = LightThemeTokens.typography.subtitle.copy(
+                                    color = LightThemeTokens.colors.content,
+                                    fontSize = HEADLINE_SIZE.designVerticalPxToSp(),
+                                    lineHeight = (HEADLINE_SIZE * 1.12f).designVerticalPxToSp(),
+                                ),
+                            )
+                            LightText(
+                                text = outlook.detail,
+                                variant = LightTextVariant.Copy,
+                                lighten = true,
+                                modifier = Modifier.padding(top = 0.5f.gridUnitsAsDp()),
+                            )
+                        }
+                    }
+                    lookBack?.let {
+                        val yesterday = yesterday(forecast, nowMs)
+                        LightText(
+                            text = it,
+                            variant = LightTextVariant.Detail,
+                            lighten = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .lightClickable(enabled = yesterday != null, onClickLabel = "Show yesterday") {
+                                    yesterday?.let { day -> onYesterday(day, offset) }
+                                }
+                                .padding(start = unit, end = unit, top = unit, bottom = unit),
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.weight(1f))
-            val phoneOffset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(nowMs)).totalSeconds
-            val footer = when {
-                state.problem != null -> state.problem
-                state.loading -> "Updating…"
-                state.place != null && offset != phoneOffset -> "It's ${formatTime(nowMs, offset)} there"
-                else -> "Updated ${formatTime(forecast.fetchedAtMs, offset)}"
-            }
-            LightText(
-                text = footer,
-                variant = LightTextVariant.Detail,
-                lighten = true,
-                modifier = Modifier.padding(bottom = unit),
-            )
-        }
-    }
-}
-
-// A full bar is heavy rain.
-@Composable
-fun RainBars(mmPerHour: List<Double>, from: String, to: String, modifier: Modifier = Modifier) {
-    val color = LightThemeTokens.colors.content
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (mmPerHour.size > 12) 2.dp else 4.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            mmPerHour.forEach { mm ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight((mm / 8.0).coerceIn(0.0, 1.0).toFloat())
-                        .background(color),
+            // kept apart from the words, so snow doesn't cover it
+            status?.let {
+                LightText(
+                    text = it,
+                    variant = LightTextVariant.Detail,
+                    lighten = true,
+                    modifier = Modifier.padding(horizontal = unit),
                 )
             }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(color),
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            LightText(text = from, variant = LightTextVariant.Detail, lighten = true)
-            LightText(text = to, variant = LightTextVariant.Detail, lighten = true)
         }
     }
 }

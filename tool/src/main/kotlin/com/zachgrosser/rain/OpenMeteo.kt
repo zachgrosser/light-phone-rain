@@ -16,7 +16,7 @@ import io.ktor.serialization.kotlinx.json.json
 import java.util.Locale
 import kotlinx.serialization.json.Json
 
-const val DRIZZLE_VERSION = "0.2.0"
+const val DRIZZLE_VERSION = "0.4.0"
 private const val USER_AGENT = "Drizzle/$DRIZZLE_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 
 class RateLimitedException : Exception("Open-Meteo asked us to slow down")
@@ -27,14 +27,14 @@ fun problemText(error: Throwable): String = if (error is RateLimitedException) {
     "No connection. Connect to Wi-Fi or mobile data and try again."
 }
 
-object OpenMeteo {
-    private val client by lazy {
-        HttpClient(OkHttp) {
-            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-            defaultRequest { header(HttpHeaders.UserAgent, USER_AGENT) }
-        }
+internal val http by lazy {
+    HttpClient(OkHttp) {
+        install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        defaultRequest { header(HttpHeaders.UserAgent, USER_AGENT) }
     }
+}
 
+object OpenMeteo {
     // Two decimals is about a kilometre: plenty for rain, and less exact about where the user is.
     fun round(degrees: Double): Double = Math.round(degrees * 100) / 100.0
 
@@ -45,17 +45,17 @@ object OpenMeteo {
             val url = String.format(
                 Locale.ROOT,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
-                    "&minutely_15=precipitation&forecast_minutely_15=10" +
-                    "&hourly=precipitation,precipitation_probability,temperature_2m" +
+                    "&minutely_15=precipitation,weather_code&forecast_minutely_15=10" +
+                    "&hourly=precipitation,precipitation_probability,weather_code,temperature_2m" +
                     "&past_days=1&forecast_days=2&timezone=auto",
                 lat,
                 lon,
             )
-            client.get(url).orThrow().body<OpenMeteoResponse>().toForecast(lat, lon, nowMs)
+            http.get(url).orThrow().body<OpenMeteoResponse>().toForecast(lat, lon, nowMs)
         }
 
     suspend fun searchPlaces(query: String): Result<List<Place>> = runCatching {
-        client.get("https://geocoding-api.open-meteo.com/v1/search") {
+        http.get("https://geocoding-api.open-meteo.com/v1/search") {
             parameter("name", query)
             parameter("count", 10)
             parameter("language", "en")

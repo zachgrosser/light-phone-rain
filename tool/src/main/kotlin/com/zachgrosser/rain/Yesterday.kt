@@ -8,18 +8,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // Less than this in an hour is a few drops, not rain.
-private const val WET_MM_PER_HOUR = 0.2
+private const val WET_MM_IN_HOUR = 0.2
 
 // Smaller differences than these aren't worth mentioning.
 private const val NOTICEABLE_DEGREES_C = 1.5
-private const val NOTICEABLE_MM = 0.5
-private const val NOTICEABLE_RATIO = 1.5
+internal const val NOTICEABLE_MM = 0.5
+internal const val NOTICEABLE_RATIO = 1.5
 
 data class Spell(val startMs: Long, val endMs: Long)
 
 data class Day(val hours: List<Period>, val lowC: Double, val highC: Double) {
     val mm: Double get() = hours.sumOf { it.mm }
-    val spells: List<Spell> get() = hours.filter { it.mm >= WET_MM_PER_HOUR }.fold(emptyList()) { spells, hour ->
+    val spells: List<Spell> get() = hours.filter { it.mm >= WET_MM_IN_HOUR }.fold(emptyList()) { spells, hour ->
         val last = spells.lastOrNull()
         if (last?.endMs == hour.startMs) spells.dropLast(1) + last.copy(endMs = hour.endMs)
         else spells + Spell(hour.startMs, hour.endMs)
@@ -46,8 +46,8 @@ private fun Forecast.day(date: LocalDate): Day? {
 
 fun Day.rainSummary(utcOffsetSeconds: Int, imperial: Boolean): Summary {
     val spells = spells
-    val wetHours = hours.count { it.mm >= WET_MM_PER_HOUR }
-    if (wetHours == 0) return Summary(if (mm < WET_MM_PER_HOUR) "Dry" else "Barely any rain", null)
+    val wetHours = hours.count { it.mm >= WET_MM_IN_HOUR }
+    if (wetHours == 0) return Summary(if (mm < WET_MM_IN_HOUR) "Dry" else "Barely any rain", null)
     val range = "${formatTime(spells.first().startMs, utcOffsetSeconds)}–${formatTime(spells.last().endMs, utcOffsetSeconds)}"
     val headline = when {
         wetHours == hours.size -> "Rain all day"
@@ -75,16 +75,17 @@ fun Yesterday.comparison(imperial: Boolean): String? {
     }
     val before = day.mm
     val now = today.mm
+    val falling = if ((day.hours + today.hours).weather().kind == Kind.Snow) "snow" else "rain"
     val rain = when {
         before < NOTICEABLE_MM && now < NOTICEABLE_MM -> null
-        now - before >= NOTICEABLE_MM && now >= before * NOTICEABLE_RATIO -> "more rain"
-        before - now >= NOTICEABLE_MM && before >= now * NOTICEABLE_RATIO -> "less rain"
-        else -> "about as much rain"
+        now - before >= NOTICEABLE_MM && now >= before * NOTICEABLE_RATIO -> "more $falling"
+        before - now >= NOTICEABLE_MM && before >= now * NOTICEABLE_RATIO -> "less $falling"
+        else -> "about as much $falling"
     }
     return if (rain == null) temperature else "$temperature, with $rain"
 }
 
-private fun degrees(celsius: Double, imperial: Boolean): Int =
+internal fun degrees(celsius: Double, imperial: Boolean): Int =
     (if (imperial) celsius * 1.8 + 32 else celsius).roundToInt()
 
 private fun formatRain(mm: Double, imperial: Boolean): String =

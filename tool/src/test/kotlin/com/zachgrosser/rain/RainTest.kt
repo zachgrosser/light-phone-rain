@@ -14,16 +14,13 @@ import kotlinx.serialization.json.Json
 
 private const val MIN = 60_000L
 private const val CET = 3600
+private val NOTICE = Notice("Light rain at 14:30", "For half an hour. Dry until then.")
 
 // 2026-12-11 14:00 in Amsterdam
 private val NOW = LocalDateTime.of(2026, 12, 11, 14, 0).toInstant(ZoneOffset.ofHours(1)).toEpochMilli()
 
 private fun quarters(vararg mm: Double) = mm.mapIndexed { i, v ->
     Period(NOW + i * 15 * MIN, NOW + (i + 1) * 15 * MIN, v)
-}
-
-private fun hours(vararg chance: Int) = chance.mapIndexed { i, c ->
-    Period(NOW + i * 60 * MIN, NOW + (i + 1) * 60 * MIN, 0.0, c)
 }
 
 private fun forecast(quarters: List<Period> = emptyList(), hours: List<Period> = emptyList()) =
@@ -39,14 +36,13 @@ class RainTest {
         """
         val parsed = Json { ignoreUnknownKeys = true }.decodeFromString<OpenMeteoResponse>(body)
             .toForecast(52.37, 4.9, NOW)
-        assertEquals(Period(NOW, NOW + 15 * MIN, 0.3, null), parsed.quarterHours.single())
+        assertEquals(Period(NOW, NOW + 15 * MIN, 0.3, null), parsed.soon.single())
         assertEquals(Period(NOW, NOW + 60 * MIN, 1.0, 70), parsed.hours.single())
     }
 
     @Test
     fun dryWhenEverySlotIsBelowTheThreshold() {
         assertEquals(Nowcast.Dry, nowcast(forecast(quarters(0.0, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)), NOW))
-        assertEquals("No rain", Nowcast.Dry.summary(NOW, CET).headline)
     }
 
     @Test
@@ -56,8 +52,7 @@ class RainTest {
         assertEquals(NOW + 15 * MIN, rain.startMs)
         assertEquals(NOW + 45 * MIN, rain.endMs)
         assertFalse(rain.raining)
-        assertEquals(Intensity.Light, rain.intensity)
-        assertEquals(Summary("Dry until 14:15", "Then light rain until 14:45"), rain.summary(NOW, CET))
+        assertEquals(Intensity.Light, rain.weather.intensity)
     }
 
     @Test
@@ -66,8 +61,7 @@ class RainTest {
         assertIs<Nowcast.Rain>(rain)
         assertTrue(rain.raining)
         assertNull(rain.endMs)
-        assertEquals(Intensity.Moderate, rain.intensity)
-        assertEquals(Summary("Rain", "The whole time"), rain.summary(NOW, CET))
+        assertEquals(Intensity.Moderate, rain.weather.intensity)
     }
 
     @Test
@@ -78,55 +72,37 @@ class RainTest {
     }
 
     @Test
-    fun dayOutlookFindsTheLikelyHours() {
-        val outlook = dayOutlook(forecast(hours = hours(10, 20, 60, 70, 40, 0)), NOW)
-        assertEquals(DayOutlook.Rain(NOW + 120 * MIN, NOW + 240 * MIN, 70, likely = true), outlook)
-        assertEquals(Summary("Rain likely 16:00–18:00", "Up to 70%"), outlook.summary(CET))
-        assertEquals(Notice("Rain likely today", "16:00–18:00, up to 70%"), (outlook as DayOutlook.Rain).notice(CET))
-    }
-
-    @Test
-    fun dayOutlookIgnoresTomorrowAndSmallChances() {
-        assertEquals(DayOutlook.Dry, dayOutlook(forecast(hours = hours(10, 20, 0)), NOW))
-        // 14:00 + 10 h is midnight, tomorrow
-        val tomorrowOnly = hours(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90)
-        assertEquals(DayOutlook.Dry, dayOutlook(forecast(hours = tomorrowOnly), NOW))
-        val possible = dayOutlook(forecast(hours = hours(0, 35)), NOW)
-        assertEquals(DayOutlook.Rain(NOW + 60 * MIN, NOW + 120 * MIN, 35, likely = false), possible)
-    }
-
-    @Test
     fun alertGoesOutOncePerSpell() {
-        val rain = Nowcast.Rain(NOW + 30 * MIN, NOW + 60 * MIN, Intensity.Light, raining = false)
-        val first = decideRainAlert(rain, NOW, AlertState(), CET)
+        val rain = Nowcast.Rain(NOW + 30 * MIN, NOW + 60 * MIN, Weather(Kind.Rain, Intensity.Light), raining = false)
+        val first = decideRainAlert(rain, NOW, AlertState(), NOTICE)
         assertIs<AlertAction.Post>(first)
-        assertEquals(Notice("Rain from 14:30", "Light rain until 15:00"), first.notice)
+        assertEquals(NOTICE, first.notice)
 
         val later = rain.copy(startMs = NOW + 15 * MIN, endMs = NOW + 75 * MIN, raining = true)
         assertEquals(
             AlertAction.Save(AlertState(NOW + 30 * MIN, NOW + 75 * MIN)),
-            decideRainAlert(later, NOW + 15 * MIN, first.state, CET),
+            decideRainAlert(later, NOW + 15 * MIN, first.state, NOTICE),
         )
     }
 
     @Test
     fun noAlertWhenRainIsMoreThanAnHourAway() {
-        val far = Nowcast.Rain(NOW + 90 * MIN, null, Intensity.Heavy, raining = false)
-        assertEquals(AlertAction.None, decideRainAlert(far, NOW, AlertState(), CET))
+        val far = Nowcast.Rain(NOW + 90 * MIN, null, Weather(Kind.Rain, Intensity.Heavy), raining = false)
+        assertEquals(AlertAction.None, decideRainAlert(far, NOW, AlertState(), NOTICE))
     }
 
     @Test
     fun alertClearsWhenTheRainIsOver() {
         val told = AlertState(NOW - 60 * MIN, NOW - 15 * MIN)
-        assertEquals(AlertAction.Clear, decideRainAlert(Nowcast.Dry, NOW, told, CET))
-        assertEquals(AlertAction.None, decideRainAlert(Nowcast.Dry, NOW, AlertState(), CET))
+        assertEquals(AlertAction.Clear, decideRainAlert(Nowcast.Dry, NOW, told, NOTICE))
+        assertEquals(AlertAction.None, decideRainAlert(Nowcast.Dry, NOW, AlertState(), NOTICE))
     }
 
     @Test
     fun aNewSpellAfterTheLastOneEndedIsAlertedAgain() {
         val told = AlertState(NOW - 60 * MIN, NOW - 15 * MIN)
-        val again = Nowcast.Rain(NOW + 20 * MIN, NOW + 40 * MIN, Intensity.Light, raining = false)
-        assertIs<AlertAction.Post>(decideRainAlert(again, NOW, told, CET))
+        val again = Nowcast.Rain(NOW + 20 * MIN, NOW + 40 * MIN, Weather(Kind.Rain, Intensity.Light), raining = false)
+        assertIs<AlertAction.Post>(decideRainAlert(again, NOW, told, NOTICE))
     }
 
     @Test

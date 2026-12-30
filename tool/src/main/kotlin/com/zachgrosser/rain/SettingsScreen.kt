@@ -232,13 +232,18 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "such as KNMI in the Netherlands and DWD in Germany, and picks the most detailed one for where you are.\n\n" +
         "The 15-minute forecast is most detailed in Europe and North America. Elsewhere it's worked out " +
         "from hourly forecasts.",
+    "Radar" to "In the Netherlands and most of Belgium, the next 2 hours come from KNMI's rain radar. " +
+        "Source: KNMI (https://dataplatform.knmi.nl), under CC BY 4.0, averaged over 3 by 3 km. If the radar " +
+        "can't be reached, Drizzle uses Open-Meteo.",
     "Yesterday" to "Yesterday's weather is worked out by the same weather models, so it's a close estimate, " +
         "not a measurement.",
     "Places" to "Place names come from GeoNames (https://www.geonames.org), under CC BY 4.0, through Open-Meteo. " +
         "What you search for is sent to Open-Meteo. Your places are saved on this phone. Alerts are only for " +
         "where you are.",
     "Location" to "Drizzle uses the location set on your Light dashboard, or the phone's location if " +
-        "there isn't one. It's rounded to about a kilometre and only sent to Open-Meteo.",
+        "there isn't one. It's rounded to about a kilometre and sent to " +
+        "Open-Meteo. In and around the Netherlands and Belgium it's also sent to Drizzle's own radar server, " +
+        "through Cloudflare. That server doesn't save it.",
     "Alerts" to "Drizzle checks about every 15 minutes, and the phone may wait longer to save battery, " +
         "so an alert can come late. A rain alert comes when rain is less than an hour away. The morning " +
         "forecast only comes on days when rain is possible.\n\nForecasts can be wrong.",

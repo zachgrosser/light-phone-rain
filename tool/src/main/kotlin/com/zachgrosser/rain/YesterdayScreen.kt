@@ -1,16 +1,25 @@
 package com.zachgrosser.rain
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.ui.LightScrollView
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
+import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
@@ -43,9 +52,7 @@ fun YesterdayContent(yesterday: Yesterday, utcOffsetSeconds: Int, imperial: Bool
             LightText(text = rain.headline, variant = LightTextVariant.Heading)
             rain.detail?.let { LightText(text = it, variant = LightTextVariant.Copy) }
             RainBars(
-                mmPerHour = day.hours.map { it.mm },
-                from = "00:00",
-                to = "24:00",
+                mmPerHour = day.hours.map { it.mmPerHour },
                 modifier = Modifier.padding(top = unit),
             )
             Section("Temperature", day.temperatureRange(imperial))
@@ -63,4 +70,38 @@ private fun Section(label: String, text: String) {
         modifier = Modifier.padding(top = 1f.gridUnitsAsDp()),
     )
     LightText(text = text, variant = LightTextVariant.Copy)
+}
+
+// A full bar is heavy rain.
+@Composable
+private fun RainBars(mmPerHour: List<Double>, modifier: Modifier = Modifier) {
+    val color = LightThemeTokens.colors.content
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            mmPerHour.forEach { mm ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight((mm / 8.0).coerceIn(0.0, 1.0).toFloat())
+                        .background(color),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(color),
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            LightText(text = "00:00", variant = LightTextVariant.Detail, lighten = true)
+            LightText(text = "24:00", variant = LightTextVariant.Detail, lighten = true)
+        }
+    }
 }
