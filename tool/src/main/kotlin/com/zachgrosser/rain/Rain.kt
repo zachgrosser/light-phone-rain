@@ -26,6 +26,9 @@ private const val SAME_SPELL_MS = 15 * MINUTE_MS
 // A rain alert goes out when rain is this close.
 const val ALERT_LEAD_MS = 60 * MINUTE_MS
 
+// On a day with showers, one alert is enough for this long.
+const val QUIET_MS = 4 * 60 * MINUTE_MS
+
 // How long after the chosen time the morning forecast can still go out, in case the phone was off.
 private const val MORNING_GRACE_MINUTES = 180L
 
@@ -127,31 +130,33 @@ data class Summary(val headline: String, val detail: String?)
 
 data class Notice(val title: String, val text: String)
 
-// The rain spell the user was last told about, so the next check doesn't repeat it.
+// The spell of rain that's coming or falling, and when the last notification went out.
 @Serializable
-data class AlertState(val startMs: Long? = null, val endMs: Long? = null)
+data class AlertState(val startMs: Long? = null, val endMs: Long? = null, val toldMs: Long? = null) {
+    fun toldWithin(ms: Long, nowMs: Long) = toldMs != null && nowMs - toldMs < ms
+}
 
 sealed interface AlertAction {
     data object None : AlertAction
     data class Post(val notice: Notice, val state: AlertState) : AlertAction
     data class Save(val state: AlertState) : AlertAction
-    data object Clear : AlertAction
+    data class Clear(val state: AlertState) : AlertAction
 }
 
 fun decideRainAlert(nowcast: Nowcast, nowMs: Long, state: AlertState, notice: Notice): AlertAction {
-    val told = state.startMs != null
+    val known = state.startMs != null
     if (nowcast is Nowcast.Rain && nowcast.startMs - nowMs <= ALERT_LEAD_MS) {
-        val sameSpell = told && (state.endMs == null || nowcast.startMs <= state.endMs + SAME_SPELL_MS)
-        val newState = AlertState(nowcast.startMs, nowcast.endMs)
-        return if (sameSpell) {
-            if (newState.endMs != state.endMs) AlertAction.Save(state.copy(endMs = newState.endMs)) else AlertAction.None
-        } else {
-            AlertAction.Post(notice, newState)
+        val sameSpell = known && (state.endMs == null || nowcast.startMs <= state.endMs + SAME_SPELL_MS)
+        if (sameSpell) {
+            return if (nowcast.endMs != state.endMs) AlertAction.Save(state.copy(endMs = nowcast.endMs)) else AlertAction.None
         }
+        // remembered in the quiet hours too, so nothing buzzes halfway through a shower when they're over
+        val spell = AlertState(nowcast.startMs, nowcast.endMs, state.toldMs)
+        return if (state.toldWithin(QUIET_MS, nowMs)) AlertAction.Save(spell) else AlertAction.Post(notice, spell.copy(toldMs = nowMs))
     }
-    if (!told) return AlertAction.None
+    if (!known) return AlertAction.None
     val over = nowcast is Nowcast.Dry || (state.endMs != null && state.endMs <= nowMs)
-    return if (over) AlertAction.Clear else AlertAction.None
+    return if (over) AlertAction.Clear(AlertState(toldMs = state.toldMs)) else AlertAction.None
 }
 
 // morningTime null means the morning forecast is off.

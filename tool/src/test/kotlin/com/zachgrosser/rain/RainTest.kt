@@ -93,7 +93,7 @@ class RainTest {
 
         val later = rain.copy(startMs = NOW + 15 * MIN, endMs = NOW + 75 * MIN, raining = true)
         assertEquals(
-            AlertAction.Save(AlertState(NOW + 30 * MIN, NOW + 75 * MIN)),
+            AlertAction.Save(AlertState(NOW + 30 * MIN, NOW + 75 * MIN, NOW)),
             decideRainAlert(later, NOW + 15 * MIN, first.state, NOTICE),
         )
     }
@@ -106,16 +106,51 @@ class RainTest {
 
     @Test
     fun alertClearsWhenTheRainIsOver() {
-        val told = AlertState(NOW - 60 * MIN, NOW - 15 * MIN)
-        assertEquals(AlertAction.Clear, decideRainAlert(Nowcast.Dry, NOW, told, NOTICE))
+        val told = AlertState(NOW - 60 * MIN, NOW - 15 * MIN, NOW - 90 * MIN)
+        assertEquals(AlertAction.Clear(AlertState(toldMs = NOW - 90 * MIN)), decideRainAlert(Nowcast.Dry, NOW, told, NOTICE))
         assertEquals(AlertAction.None, decideRainAlert(Nowcast.Dry, NOW, AlertState(), NOTICE))
     }
 
     @Test
-    fun aNewSpellAfterTheLastOneEndedIsAlertedAgain() {
-        val told = AlertState(NOW - 60 * MIN, NOW - 15 * MIN)
+    fun aNewSpellIsAlertedAgainAfterFourHours() {
+        val told = AlertState(NOW - 230 * MIN, NOW - 200 * MIN, NOW - 240 * MIN)
         val again = Nowcast.Rain(NOW + 20 * MIN, NOW + 40 * MIN, Weather(Kind.Rain, Intensity.Light), raining = false)
         assertIs<AlertAction.Post>(decideRainAlert(again, NOW, told, NOTICE))
+    }
+
+    // rain that comes and goes in the forecast, checked every quarter of an hour
+    private fun alertsFor(checks: List<Boolean>): Int {
+        var state = AlertState()
+        return checks.withIndex().count { (i, wet) ->
+            val at = NOW + i * 15 * MIN
+            val coming = if (!wet) Nowcast.Dry else
+                Nowcast.Rain(at + 10 * MIN, at + 20 * MIN, Weather(Kind.Rain, Intensity.Light), raining = false)
+            val action = decideRainAlert(coming, at, state, NOTICE)
+            state = when (action) {
+                is AlertAction.Post -> action.state
+                is AlertAction.Save -> action.state
+                is AlertAction.Clear -> action.state
+                AlertAction.None -> state
+            }
+            action is AlertAction.Post
+        }
+    }
+
+    @Test
+    fun aShoweryDayDoesNotKeepBuzzing() {
+        assertEquals(1, alertsFor(List(16) { it % 2 == 0 }))
+        assertEquals(3, alertsFor(List(48) { it % 2 == 0 }))
+    }
+
+    @Test
+    fun rainThatGoesOnAllDayIsOneAlert() {
+        assertEquals(1, alertsFor(List(48) { true }))
+    }
+
+    @Test
+    fun theMorningForecastCountsAsAnAlert() {
+        val coming = Nowcast.Rain(NOW + 30 * MIN, NOW + 60 * MIN, Weather(Kind.Rain, Intensity.Light), raining = false)
+        assertIs<AlertAction.Save>(decideRainAlert(coming, NOW, AlertState(toldMs = NOW - 60 * MIN), NOTICE))
     }
 
     @Test

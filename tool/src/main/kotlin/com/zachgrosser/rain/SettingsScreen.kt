@@ -245,6 +245,6 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "Open-Meteo. In and around the Netherlands and Belgium it's also sent to Rainmate's own radar server, " +
         "through Cloudflare. That server doesn't save it.",
     "Alerts" to "Rainmate checks about every 15 minutes, and the phone may wait longer to save battery, " +
-        "so an alert can come late. A rain alert comes when rain is less than an hour away. The morning " +
+        "so an alert can come late. A rain alert comes when rain is less than an hour away, and at most once every 4 hours. The morning " +
         "forecast only comes on days when rain is possible.\n\nForecasts can be wrong.",
 )
