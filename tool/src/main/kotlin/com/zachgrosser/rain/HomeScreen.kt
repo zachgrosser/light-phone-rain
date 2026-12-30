@@ -117,7 +117,9 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
             val result = fetchForecast(location.first, location.second)
             ensureActive()
             result
-                .onSuccess { forecast ->
+                .onSuccess { fetched ->
+                    val known = cached?.warnings.takeIf { samePlace }
+                    val forecast = if (fetched.warnings == null) fetched.copy(warnings = known) else fetched
                     if (place == null) store.saveForecast(forecast)
                     _state.value = HomeState(place = place, forecast = forecast, loading = false)
                 }
@@ -170,6 +172,9 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                 onYesterday = { yesterday, offset ->
                     navigateTo({ YesterdayScreen(it, yesterday, offset, imperial) })
                 },
+                onWarnings = { warnings, nowMs, offset ->
+                    navigateTo({ WarningsScreen(it, warnings, nowMs, offset) })
+                },
                 onSettings = { navigateTo({ SettingsScreen(it) }) },
             )
         }
@@ -188,6 +193,7 @@ fun HomeContent(
     onChart: (Forecast, Long) -> Unit,
     onPlaces: () -> Unit,
     onYesterday: (Yesterday, Int) -> Unit,
+    onWarnings: (List<Warning>, Long, Int) -> Unit,
     onSettings: () -> Unit,
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -259,6 +265,25 @@ fun HomeContent(
                                 modifier = Modifier.padding(top = 0.5f.gridUnitsAsDp()),
                             )
                         }
+                    }
+                    warningLine(forecast, nowMs)?.let {
+                        LightText(
+                            text = it,
+                            variant = LightTextVariant.Copy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .lightClickable(onClickLabel = "Read the warning") {
+                                    onWarnings(forecast.warningsAt(nowMs), nowMs, offset)
+                                }
+                                .padding(start = unit, end = unit, top = unit * 0.75f),
+                        )
+                    }
+                    windLine(forecast, nowMs, imperial)?.let {
+                        LightText(
+                            text = it,
+                            variant = LightTextVariant.Copy,
+                            modifier = Modifier.padding(start = unit, end = unit, top = unit * 0.75f),
+                        )
                     }
                     lookBack?.let {
                         val yesterday = yesterday(forecast, nowMs)

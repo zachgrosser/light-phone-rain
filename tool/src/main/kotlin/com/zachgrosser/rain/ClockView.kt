@@ -1,5 +1,6 @@
 package com.zachgrosser.rain
 
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -11,6 +12,10 @@ private const val RIM = 222f
 private const val INNER = 112f
 private const val STROKES_PER_HOUR = 22
 
+// How much of what's behind the hand stays, and how dark it gets.
+private const val HOURS_BEHIND = 6f
+private const val BEHIND = 0.3f
+
 // How many hours a finger turns the clock by. x and y are from the middle, and radius is half the clock.
 fun turnedHours(x: Float, y: Float, beforeX: Float, beforeY: Float, radius: Float): Float {
     val turn = atan2(beforeX * y - beforeY * x, beforeX * x + beforeY * y)
@@ -19,30 +24,35 @@ fun turnedHours(x: Float, y: Float, beforeX: Float, beforeY: Float, radius: Floa
     return turn / TURN * CLOCK_HOURS * hold
 }
 
-// The next twelve hours where they are on a clock: rain at four is at the 4. Longer strokes are heavier rain.
+// Twelve hours where they are on a clock: rain at four is at the 4. Longer strokes are heavier rain. Behind the
+// hand is what it passed, in grey.
 fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather: String, later: String) {
     val middleX = PAGE_WIDTH / 2
     val middleY = pageHeight / 2
     // on a wider, shorter screen the whole clock gets smaller
     val fit = (middleY / 256).coerceAtMost(1f)
-    val to = minOf(from + CLOCK_HOURS, track.end)
+    val start = maxOf(track.now, from - HOURS_BEHIND)
+    val to = minOf(start + CLOCK_HOURS, track.end)
     val firstHour = track.hourOfDay(0)
     fun angle(hours: Float) = (hours + firstHour) / CLOCK_HOURS * TURN - TURN / 4
     fun x(hours: Float, radius: Float) = middleX + cos(angle(hours)) * radius * fit
     fun y(hours: Float, radius: Float) = middleY + sin(angle(hours)) * radius * fit
-    // faint next to the hand, where the twelve hours start again
-    fun near(hours: Float) = ((from + CLOCK_HOURS - hours) / 0.7f).coerceIn(0f, 1f) * ((hours - from) / 0.12f).coerceIn(0f, 1f)
-    val hours = ceil(from).toInt() until ceil(from).toInt() + CLOCK_HOURS
+    // faint next to the hand, and where the twelve hours start again
+    fun near(hours: Float): Float {
+        val seam = ((start + CLOCK_HOURS - hours) / 0.7f).coerceIn(0f, 1f) * ((hours - start) / 0.12f).coerceIn(0f, 1f)
+        return seam * (abs(hours - from) / 0.12f).coerceAtMost(1f) * if (hours < from) BEHIND else 1f
+    }
+    val hours = ceil(start).toInt() until ceil(start).toInt() + CLOCK_HOURS
 
     page {
-        for (i in ceil(from * 12).toInt() until (to * 12).toInt()) {
+        for (i in ceil(start * 12).toInt() until (to * 12).toInt()) {
             val at = i / 12f
             if (track.level(at) > 0.01f) continue
             val whole = i % 12 == 0
             val radius = if (whole) 2.2f else 1f
             dotLater(x(at, RIM - radius), y(at, RIM - radius), radius, (if (whole) 1f else 0.5f) * near(at))
         }
-        for (i in ceil(from * STROKES_PER_HOUR).toInt() until (to * STROKES_PER_HOUR).toInt()) {
+        for (i in ceil(start * STROKES_PER_HOUR).toInt() until (to * STROKES_PER_HOUR).toInt()) {
             val at = i / STROKES_PER_HOUR.toFloat()
             val level = track.level(at)
             if (level <= 0.01f) continue
@@ -62,14 +72,14 @@ fun Sketch.clock(track: Track, from: Float, moved: Float, time: String, weather:
                 val wide = if (odd) 1.3f else 2.5f
                 later(x(at, RIM - wide / 2), y(at, RIM - wide / 2), x(at, RIM - long), y(at, RIM - long), wide, if (odd) strength * 0.75f else strength)
             }
-            if (i % 3 == 0) {
+            if (i % 3 == 0 && at > from) {
                 val part = (uneven + moved * 0.3f) % 1
                 val radius = RIM - long - part * (RIM - INNER - long)
                 dotLater(x(at, radius), y(at, radius), 1.6f, strength * (1 - part) * 0.9f)
             }
         }
         drawLater()
-        track.strikes.filter { it > from && it < to }.forEach { at ->
+        track.strikes.filter { it > start && it < to }.forEach { at ->
             val bolt = floatArrayOf(
                 x(at, RIM + 1), y(at, RIM + 1), x(at + 0.12f, 178f), y(at + 0.12f, 178f),
                 x(at - 0.12f, 172f), y(at - 0.12f, 172f), x(at + 0.06f, INNER + 4), y(at + 0.06f, INNER + 4),

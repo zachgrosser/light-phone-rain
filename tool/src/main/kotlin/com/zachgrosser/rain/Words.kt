@@ -45,12 +45,17 @@ private fun List<Period>.wetSpells(): List<WetSpell> {
     return spells.map { spell -> WetSpell(spell.first().startMs, spell.last().endMs, spell.weather()) }
 }
 
-// What to expect until midnight, or until the morning if it's already evening.
+// Until midnight, or until the morning if it's already evening.
+internal fun Forecast.horizon(nowMs: Long): Long {
+    val now = localTime(nowMs)
+    val tomorrow = now.startOfDay().plusDays(1)
+    return (if (now.hour >= EVENING) tomorrow.plusHours(NIGHT_ENDS.toLong()) else tomorrow).toMs()
+}
+
 fun outlook(forecast: Forecast, nowMs: Long, imperial: Boolean): Outlook {
     val now = forecast.localTime(nowMs)
     val evening = now.hour >= EVENING
-    val tomorrow = now.startOfDay().plusDays(1)
-    val horizon = (if (evening) tomorrow.plusHours(NIGHT_ENDS.toLong()) else tomorrow).toMs()
+    val horizon = forecast.horizon(nowMs)
     val windowEnd = nowMs + NOWCAST_WINDOW_MS
     val later = forecast.hours.filter { it.endMs > nowMs && it.startMs < horizon }.sortedBy { it.startMs }
     val rest = when {

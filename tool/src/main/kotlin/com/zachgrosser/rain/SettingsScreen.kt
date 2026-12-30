@@ -239,6 +239,11 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "Germany: Deutscher Wetterdienst (https://www.dwd.de), under CC BY 4.0, averaged over 3 by 3 km.\n\n" +
         "The United States and Canada: Data Source: Environment and Climate Change Canada " +
         "(https://eccc-msc.github.io/open-data/en/licence/), turned from mm per hour into mm.",
+    "Wind" to "Rainmate mentions wind when gusts of 75 km/h (47 mph) or more are expected.",
+    "Warnings" to "Official weather warnings are shown for the Netherlands, Germany, the United States and Canada, " +
+        "in the words of the service that issued them: KNMI, Deutscher Wetterdienst (through Bright Sky), the US " +
+        "National Weather Service, and Environment and Climate Change Canada. They can be late or missing, so " +
+        "don't rely on Rainmate for your safety. Check with your weather service.",
     "Yesterday" to "Yesterday's weather is worked out by the same weather models, so it's a close estimate, " +
         "not a measurement.",
     "Places" to "Place names come from GeoNames (https://www.geonames.org), under CC BY 4.0, through Open-Meteo. " +
@@ -247,9 +252,9 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
     "Location" to "Rainmate uses the location set on your Light dashboard, or the phone's location if " +
         "there isn't one. It's rounded to about a kilometre and sent to " +
         "Open-Meteo. In and around the Netherlands, Belgium, Germany, the United States and Canada it's also " +
-        "sent to Rainmate's own radar server, through Cloudflare. That server never writes it down. In North " +
-        "America it asks Environment and Climate Change Canada about the place, without saying who's asking, " +
-        "and remembers the answer for a few minutes.",
+        "sent to Rainmate's own radar server, through Cloudflare. That server never writes it down. For " +
+        "warnings, and for radar in North America, it asks the weather service or Bright Sky about the place, " +
+        "without saying who's asking, and remembers the answer for a few minutes.",
     "Alerts" to "Rainmate checks about every 15 minutes, and the phone may wait longer to save battery, " +
         "so an alert can come late. A rain alert comes when rain is less than an hour away, and at most once every 4 hours. The morning " +
         "forecast only comes on days when rain is possible.\n\nForecasts can be wrong.",
