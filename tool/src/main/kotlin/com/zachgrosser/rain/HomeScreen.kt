@@ -108,8 +108,8 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
                 _state.update {
                     it.copy(
                         loading = false,
-                        problem = "Drizzle needs a location. Set one on your Light dashboard, " +
-                            "or allow Drizzle to use the phone's location.",
+                        problem = "Rainmate needs a location. Set one on your Light dashboard, " +
+                            "or allow Rainmate to use the phone's location.",
                     )
                 }
                 return@launch
@@ -159,13 +159,13 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
             settings?.let { scheduleRainCheck(lightContext, it) }
         }
 
-        DrizzleTheme {
+        RainTheme {
             val imperial = settings?.imperial ?: false
             HomeContent(
                 state = state,
                 imperial = imperial,
                 shows = shows,
-                onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial, settings?.view ?: ChartView.Window, viewModel::setView) }) },
+                onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial, settings?.view ?: ChartView.Dog, viewModel::setView) }) },
                 onPlaces = { navigateTo({ PlacesScreen(it) }) { choice -> viewModel.select(choice.place) } },
                 onYesterday = { yesterday, offset ->
                     navigateTo({ YesterdayScreen(it, yesterday, offset, imperial) })

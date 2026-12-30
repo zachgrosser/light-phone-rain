@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotateRad
 import androidx.compose.ui.graphics.drawscope.scale
@@ -54,6 +55,11 @@ class Sketch(
 
     fun enlarged(by: Float, draw: () -> Unit) = scale(by, by, Offset.Zero) { draw() }
 
+    fun placed(x: Float, y: Float, angle: Float = 0f, size: Float = 1f, draw: () -> Unit) =
+        shifted(x, y) { turned(angle) { enlarged(size, draw) } }
+
+    fun inside(shape: Path, draw: () -> Unit) = clipPath(shape) { draw() }
+
     fun above(ground: Float, draw: () -> Unit) = clipRect(0f, 0f, PAGE_WIDTH, ground) { draw() }
 
     fun shade(part: Float) = lerp(paper, ink, part)
@@ -74,6 +80,13 @@ class Sketch(
 
     fun fill(alpha: Float = 1f, color: Color = ink, build: Path.() -> Unit) =
         drawPath(Path().apply(build), color, alpha.coerceIn(0f, 1f))
+
+    // A shape with a thin gap around it, to keep it apart from what's behind it.
+    fun cut(gap: Float = 1.6f, build: Path.() -> Unit) {
+        val shape = Path().apply(build).apply { close() }
+        drawPath(shape, paper, style = Stroke(gap * 2, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(shape, ink)
+    }
 
     fun stroke(wide: Float, alpha: Float = 1f, color: Color = ink, build: Path.() -> Unit) = drawPath(
         Path().apply(build),

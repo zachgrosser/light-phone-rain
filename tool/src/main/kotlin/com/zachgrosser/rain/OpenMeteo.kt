@@ -16,8 +16,8 @@ import io.ktor.serialization.kotlinx.json.json
 import java.util.Locale
 import kotlinx.serialization.json.Json
 
-const val DRIZZLE_VERSION = "0.5.0"
-private const val USER_AGENT = "Drizzle/$DRIZZLE_VERSION (https://github.com/zachgrosser/light-phone-rain)"
+const val APP_VERSION = "0.6.0"
+private const val USER_AGENT = "Rainmate/$APP_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 
 class RateLimitedException : Exception("Open-Meteo asked us to slow down")
 

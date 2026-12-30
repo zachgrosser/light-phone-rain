@@ -57,7 +57,7 @@ class Store(private val dataStore: DataStore<Preferences>) {
                 else -> LocalTime.of(minutes / 60, minutes % 60)
             },
             imperial = prefs[Keys.imperial] ?: false,
-            view = ChartView.entries.firstOrNull { it.name == prefs[Keys.view] } ?: ChartView.Window,
+            view = ChartView.entries.firstOrNull { it.name == prefs[Keys.view] } ?: ChartView.Dog,
         )
     }
 

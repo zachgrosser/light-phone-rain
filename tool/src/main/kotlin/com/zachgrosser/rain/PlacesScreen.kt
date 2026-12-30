@@ -80,8 +80,8 @@ class PlacesScreen(sealedActivity: SealedLightActivity) :
                 viewModel.add(place) { goBack(PlaceChoice(place)) }
             }
         }
-        DrizzleTheme {
-            val saved = places ?: return@DrizzleTheme
+        RainTheme {
+            val saved = places ?: return@RainTheme
             PlacesContent(
                 places = saved,
                 onBack = { goBack() },
@@ -144,7 +144,7 @@ class PlaceSearchScreen(sealedActivity: SealedLightActivity, private val query: 
     @Composable
     override fun Content() {
         val state by viewModel.state.collectAsState()
-        DrizzleTheme { PlaceSearchContent(state, onBack = { goBack() }, onSelect = { goBack(it) }) }
+        RainTheme { PlaceSearchContent(state, onBack = { goBack() }, onSelect = { goBack(it) }) }
     }
 }
 
