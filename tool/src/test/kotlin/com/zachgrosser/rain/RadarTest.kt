@@ -38,6 +38,22 @@ class RadarTest {
     }
 
     @Test
+    fun onlyPlacesThatMayHaveRadarAreSentToTheServer() {
+        listOf(52.37 to 4.9, 52.52 to 13.4, 40.71 to -74.01, 47.61 to -122.33, 61.22 to -149.9, 21.31 to -157.86)
+            .forEach { (lat, lon) -> assertTrue(mayHaveRadar(lat, lon), "$lat $lon") }
+        listOf(51.51 to -0.13, 48.86 to 2.35, 35.68 to 139.69, -33.87 to 151.21, 19.43 to -99.13)
+            .forEach { (lat, lon) -> assertFalse(mayHaveRadar(lat, lon), "$lat $lon") }
+    }
+
+    @Test
+    fun longerStepsWorkToo() {
+        val steps = assertNotNull(RadarResponse(ISSUED / 1000, ISSUED / 1000, 720, List(6) { 0.2 }).toPeriods(NOW))
+        val merged = forecast(quarterMm = 0.9).withRadar(steps)
+        assertEquals(ISSUED + 72 * MIN, steps.last().endMs)
+        merged.soon.zipWithNext { a, b -> assertEquals(a.endMs, b.startMs) }
+    }
+
+    @Test
     fun oldOrEmptyRadarIsIgnored() {
         assertNull(RadarResponse(ISSUED / 1000, 0, 300, listOf(1.0)).toPeriods(ISSUED + 31 * MIN))
         assertNull(RadarResponse(ISSUED / 1000, 0, 300, emptyList()).toPeriods(ISSUED))

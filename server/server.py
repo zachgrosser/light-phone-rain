@@ -1,4 +1,4 @@
-"""Answers "how much rain in the next two hours, here?" from KNMI's radar forecast."""
+"""Answers "how much rain in the next two hours, here?" from the radar forecasts of several weather services."""
 
 import json
 import logging
@@ -6,12 +6,15 @@ import os
 import threading
 import time
 import urllib.error
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+from dwd import Germany
+from eccc import NorthAmerica
 from knmi import Knmi
-from radar import STEP, Forecast, read_range
+from radar import STEP, read_knmi, read_range
+from source import Unavailable, answer_from, now
 
 log = logging.getLogger("drizzle-radar")
 
@@ -22,15 +25,12 @@ MAX_RETRY_SECONDS = 600
 TOO_OLD = timedelta(minutes=20)
 
 
-def now():
-    return datetime.now(timezone.utc)
+class Netherlands:
+    """Keeps KNMI's newest forecast in memory. Nothing is written to disk."""
 
-
-class Radar:
-    """Keeps the newest forecast in memory. Nothing is written to disk."""
-
-    def __init__(self, knmi):
+    def __init__(self, knmi, loading):
         self.knmi = knmi
+        self.loading = loading
         self.name = None
         self.forecast = None
         self.in_range = None
@@ -47,13 +47,24 @@ class Radar:
             if self.in_range is None:
                 raise
             log.warning("No measured rain for %s: %s", name, error)
-        self.forecast = Forecast(self.knmi.forecast(name), self.in_range)
+        data = self.knmi.forecast(name)
+        with self.loading:
+            self.forecast = read_knmi(data, self.in_range)
         self.name = name
         return True
 
     def current(self):
         forecast = self.forecast
         return forecast if forecast and now() - forecast.issued < TOO_OLD else None
+
+    def rain(self, latitude, longitude):
+        # about where its map ends, for when there's no map to ask
+        if not (48 <= latitude <= 56 and 0 <= longitude <= 11):
+            return None
+        forecast = self.current()
+        if forecast is None:
+            raise Unavailable
+        return answer_from(forecast, latitude, longitude)
 
     def run(self):
         wait = RETRY_SECONDS
@@ -73,13 +84,15 @@ class Radar:
             time.sleep(wait)
 
 
-def answer(radar, target):
-    """The HTTP status and JSON for a request."""
+def answer(sources, target):
+    """The HTTP status and JSON for a request. The first source that sees the place answers."""
     url = urlsplit(target)
-    forecast = radar.current()
     if url.path == "/health":
+        # only KNMI's radar is always there; the others wait until somebody asks
+        radar = sources[0]
+        ok = radar.current() is not None
         issued = radar.forecast.issued.isoformat() if radar.forecast else None
-        return (200 if forecast else 503), {"ok": forecast is not None, "issued": issued}
+        return (200 if ok else 503), {"ok": ok, "issued": issued}
     if url.path != "/v1/nowcast":
         return 404, {"error": "not found"}
     query = parse_qs(url.query)
@@ -89,28 +102,31 @@ def answer(radar, target):
         return 400, {"error": "lat and lon are needed"}
     if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
         return 400, {"error": "lat or lon is out of bounds"}
-    if forecast is None:
-        return 503, {"error": "no recent radar"}
-    rain = forecast.rain_at(latitude, longitude)
-    if rain is None:
-        return 404, {"error": "out of range"}
-    return 200, {
-        "source": "KNMI",
-        "issued": int(forecast.issued.timestamp()),
-        "start": int(forecast.start.timestamp()),
-        "stepSeconds": int(STEP.total_seconds()),
-        "mm": rain,
-    }
+    missing = False
+    for source in sources:
+        try:
+            found = source.rain(latitude, longitude)
+        except Unavailable:
+            missing = True
+            continue
+        except Exception as error:
+            # one broken source shouldn't stop the others, and the message could hold the location
+            log.warning("%s: %s", type(source).__name__, type(error).__name__)
+            missing = True
+            continue
+        if found:
+            return 200, found
+    return (503, {"error": "no recent radar"}) if missing else (404, {"error": "out of range"})
 
 
 class Handler(BaseHTTPRequestHandler):
-    radar = None
+    sources = ()
     timeout = 10
-    server_version = "DrizzleRadar"
+    server_version = "RainmateRadar"
     sys_version = ""
 
     def do_GET(self):
-        status, body = answer(self.radar, self.path)
+        status, body = answer(self.sources, self.path)
         data = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -129,9 +145,13 @@ def main():
     key = os.environ.get("KNMI_API_KEY")
     if not key:
         raise SystemExit("KNMI_API_KEY is missing")
-    radar = Radar(Knmi(key))
-    threading.Thread(target=radar.run, daemon=True).start()
-    Handler.radar = radar
+    # reading a map takes the most memory, so only one at a time
+    loading = threading.Lock()
+    netherlands = Netherlands(Knmi(key), loading)
+    threading.Thread(target=netherlands.run, daemon=True).start()
+    germany = Germany(loading)
+    threading.Thread(target=germany.run, daemon=True).start()
+    Handler.sources = [netherlands, germany, NorthAmerica()]
     port = int(os.environ.get("PORT", "8377"))
     log.info("Listening on 127.0.0.1:%d", port)
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

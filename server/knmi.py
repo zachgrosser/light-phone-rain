@@ -4,10 +4,11 @@ import json
 import urllib.parse
 import urllib.request
 
+from agent import USER_AGENT
+
 API = "https://api.dataplatform.knmi.nl/open-data/v1/datasets"
 FORECAST = "radar_forecast/versions/2.0"
 MEASURED = "nl_rdr_data_rtcor_5m/versions/1.0"
-USER_AGENT = "DrizzleRadar/1.0 (https://github.com/zachgrosser/light-phone-rain)"
 
 
 class Knmi:

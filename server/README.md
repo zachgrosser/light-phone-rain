@@ -1,17 +1,22 @@
-# Drizzle's radar server
+# Rainmate's radar server
 
-A small server that gives Drizzle KNMI's radar forecast: the rain at one place, in 5-minute steps, for the next 2 hours. It runs on a Raspberry Pi.
+A small server that tells Rainmate how much rain is coming at one place in the next hour or two, from weather services' radar. It runs on a Raspberry Pi. Rainmate used to be called Drizzle, and the services on the Pi still are.
 
-The phone can't get this from KNMI itself. KNMI doesn't allow API keys inside apps, and the forecast only comes as a file for the whole country.
+The phone can't do this itself. KNMI doesn't allow API keys inside apps, and KNMI and DWD only have files for the whole country.
 
-## What it does
+## Where the radar comes from
 
-Every 5 minutes it downloads two files from the [KNMI Data Platform](https://dataplatform.knmi.nl) and keeps them in memory:
+| Where | From | How |
+| --- | --- | --- |
+| The Netherlands and most of Belgium | KNMI's [`radar_forecast` 2.0](https://dataplatform.knmi.nl/dataset/radar-forecast-2-0) (CC BY 4.0) | Downloaded every 5 minutes |
+| Germany | DWD's [RV composite](https://opendata.dwd.de/weather/radar/composite/rv/) (CC BY 4.0) | Downloaded about every 10 minutes, but only while somebody there is asking. A file is 6 MB. |
+| The United States and Canada | [Radar extrapolation](https://eccc-msc.github.io/open-data/en/msc-data/obs_radar/readme_radar_geomet/) by Environment and Climate Change Canada ([licence](https://eccc-msc.github.io/open-data/en/licence/)) | One place at a time |
 
-- [`radar_forecast` 2.0](https://dataplatform.knmi.nl/dataset/radar-forecast-2-0), the forecast.
-- `nl_rdr_data_rtcor_5m` 1.0, the rain just measured. Only this one marks where the radar can't see; the forecast says "no rain" there.
+The first one that sees the place answers. So DWD also fills in for KNMI in the east of the Netherlands.
 
-It checks once when a new file should be out, and once a minute after that if it's late.
+- **KNMI:** a second file, `nl_rdr_data_rtcor_5m` 1.0, has the rain just measured. Only that one marks where the radar can't see; the forecast says "no rain" there.
+- **DWD:** nobody waits for the download, because it can take minutes. Until the first one is in, the answer is 503 and the phone uses Open-Meteo.
+- **Canada:** [their rules](https://eccc-msc.github.io/open-data/en/usage-policy/) don't allow downloading the whole map, and ask to be contacted above 86,400 requests a day. One answer takes 7 requests, and the first one for a place 4 more. Answers are remembered for 5 minutes. After 40,000 requests in a day it stops until midnight UTC, and phones use Open-Meteo. That's enough for roughly 60 phones that check every 15 minutes.
 
 ```
 GET /v1/nowcast?lat=52.37&lon=4.90
@@ -19,18 +24,18 @@ GET /v1/nowcast?lat=52.37&lon=4.90
 {"source": "KNMI", "issued": 1798583700, "start": 1798583400, "stepSeconds": 300, "mm": [0.0, 0.02, ...]}
 ```
 
-`mm` is the rain in each 5 minutes, starting at `start`. It's the average of the 3 by 3 km around the place.
+`mm` is the rain in each step, starting at `start`. For KNMI and DWD it's the average of the 3 by 3 km around the place.
 
 | Status | Meaning |
 | --- | --- |
-| 404 `out of range` | Not covered, or within 100 km of the edge of what the radar sees. All of the Netherlands and nearly all of Belgium are covered. |
-| 503 | No radar from the last 20 minutes |
+| 404 `out of range` | Not covered, or too close to the edge of what the radar sees (100 km, or 80 km in North America) |
+| 503 | There should be radar here, but there's nothing recent |
 
-`GET /health` says whether it has recent radar.
+`GET /health` says whether KNMI's radar is recent.
 
 ## Privacy
 
-Requests hold a rounded location. They're answered from memory and the server never logs or saves them. With the tunnel, they pass through Cloudflare, which can see the address and the location in a request.
+Requests hold a rounded location. The server never logs them or writes them down. For North America it asks Environment and Climate Change Canada about that location, from the Pi's own address, and remembers the answer for 5 minutes and whether the radar sees the place for a day, in memory only. With the tunnel, requests pass through Cloudflare, which can see the address and the location in them.
 
 ## Try it on a computer
 
