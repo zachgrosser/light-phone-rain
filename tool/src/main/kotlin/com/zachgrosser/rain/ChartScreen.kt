@@ -52,10 +52,11 @@ private const val WHEEL_UP = 317
 private const val WHEEL_DOWN = 318
 
 // hoursWide is how far a drag across the whole screen goes
-enum class ChartView(val label: String, val hoursWide: Float) {
-    Window("window", 6f),
-    Walk("walk", 7.7f),
-    Clock("clock", 7f);
+enum class ChartView(val label: String, val hoursWide: Float, val mate: Mate? = null) {
+    Dog("dog", 7.7f, Mate.Dog),
+    Heron("heron", 7.7f, Mate.Heron),
+    Clock("clock", 7f),
+    Window("window", 6f);
 
     val next: ChartView get() = entries[(ordinal + 1) % entries.size]
 
@@ -89,7 +90,7 @@ class ChartScreen(
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { motion.run() }
-        DrizzleTheme {
+        RainTheme {
             ChartContent(
                 forecast = forecast,
                 track = track,
@@ -207,12 +208,12 @@ private fun ChartContent(
     val offset = forecast.utcOffsetSeconds
     val time = if (fromMs == track.nowMs) "Now" else formatTime(fromMs, offset)
     val summary = when (view) {
-        ChartView.Walk -> walkWords(forecast, track.steps, fromMs)
+        ChartView.Dog, ChartView.Heron -> walkWords(forecast, track.steps, fromMs)
         ChartView.Clock -> chartSummary(forecast, track.steps, fromMs, fromMs + CLOCK_HOURS * HOUR_MS, imperial)
         ChartView.Window -> chartSummary(forecast, track.steps, fromMs, fromMs + WINDOW_HOURS * HOUR_MS, imperial)
     }
     val title = when (view) {
-        ChartView.Walk -> dayName(fromMs, track.nowMs, offset) + time
+        ChartView.Dog, ChartView.Heron -> dayName(fromMs, track.nowMs, offset) + time
         ChartView.Clock -> summary.headline
         ChartView.Window -> "Next hours"
     }
@@ -253,8 +254,8 @@ private fun ChartContent(
                     LightText(text = summary.headline, variant = LightTextVariant.Heading, maxLines = 2)
                     LightText(
                         text = summary.detail.orEmpty(),
-                        variant = if (view == ChartView.Walk) LightTextVariant.Fine else LightTextVariant.Detail,
-                        lighten = view == ChartView.Walk,
+                        variant = if (view.mate != null) LightTextVariant.Fine else LightTextVariant.Detail,
+                        lighten = view.mate != null,
                     )
                 }
             }
@@ -275,7 +276,8 @@ private fun ChartContent(
                 val from = track.now + motion.ahead
                 with(Sketch(this, colors.content, colors.background, measurer, textStyle, pens)) {
                     when (view) {
-                        ChartView.Walk -> walk(track, from, motion.moved, motion.pose)
+                        ChartView.Dog -> walk(Mate.Dog, track, from, motion.moved, motion.pose)
+                        ChartView.Heron -> walk(Mate.Heron, track, from, motion.moved, motion.pose)
                         ChartView.Clock -> clock(track, from, motion.moved, time, weather)
                         ChartView.Window -> window(track, from, motion.moved)
                     }

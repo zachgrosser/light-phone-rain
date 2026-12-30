@@ -10,17 +10,17 @@ import kotlin.math.ceil
 import kotlin.math.sin
 
 private const val HOUR_WIDE = 68f
-private const val WALKER_X = 118f
+private const val WALKER_X = 115f
 private const val CLOUD_TOP = 24f
 private const val CLOUD_DROP = 74f
 private const val HOUSE_APART = 58f
-private const val PEOPLE = 1.18f
+private const val PEOPLE = 1.1f
 
-// How the walker stands. open and flipped go from 0 to 1.
+// How they stand. open and flipped go from 0 to 1.
 class Pose(val open: Float, val flipped: Float, val stride: Float, val wag: Float)
 
 // A walk through the next hours, down a street in Amsterdam.
-fun Sketch.walk(track: Track, from: Float, moved: Float, pose: Pose) {
+fun Sketch.walk(mate: Mate, track: Track, from: Float, moved: Float, pose: Pose) {
     val ground = pageHeight - 84
     fun x(hours: Float) = WALKER_X + (hours - from) * HOUR_WIDE
     fun hours(x: Float) = from + (x - WALKER_X) / HOUR_WIDE
@@ -42,7 +42,7 @@ fun Sketch.walk(track: Track, from: Float, moved: Float, pose: Pose) {
                 house(i * HOUSE_APART - passed, ground, i, night)
             }
             drawLater()
-            weather(track, scrolled, moved, ground, pose.open, ::x)
+            weather(mate, track, scrolled, moved, ground, pose.open, ::x)
             clouds(track, scrolled, ::x)
             track.strikes.forEach { strike ->
                 val left = x(strike) + 40
@@ -57,17 +57,9 @@ fun Sketch.walk(track: Track, from: Float, moved: Float, pose: Pose) {
         }
         line(0f, ground, PAGE_WIDTH, ground, 2.4f)
         street(track, ground, ::x, ::hours)
-        val stepped = from * HOUR_WIDE / 57
-        shifted(WALKER_X, ground - 1 - snowHere) {
-            enlarged(PEOPLE) {
-                val dogX = -mix(63f, 49f, pose.open)
-                stroke(1.1f, 0.9f) {
-                    moveTo(3f, -64f)
-                    quadraticTo(-10f, -22f, dogX + 20, -25f)
-                }
-                shifted(dogX, 0f) { dog(stepped, pose) }
-                walker(stepped / PEOPLE, pose, if (track.counts(from)) 0.4f + track.level(from) * 1.4f else 0.2f, track.kind(from) == Kind.Snow)
-            }
+        val wind = if (track.counts(from)) 0.4f + track.level(from) * 1.4f else 0.2f
+        placed(WALKER_X, ground - 1 - snowHere, 0f, PEOPLE) {
+            mates(mate, from * HOUR_WIDE / 57 / PEOPLE, pose, wind, track.kind(from) == Kind.Snow)
         }
     }
     for (hour in ceil(hours(0f)).toInt()..hours(PAGE_WIDTH).toInt()) {
@@ -79,18 +71,26 @@ fun Sketch.walk(track: Track, from: Float, moved: Float, pose: Pose) {
     }
 }
 
-// Rain and snow, but not under the umbrella.
-private fun Sketch.weather(track: Track, scrolled: Float, moved: Float, ground: Float, open: Float, toX: (Float) -> Float) {
+// Rain and snow, but not under the umbrella or the wing.
+private fun Sketch.weather(
+    mate: Mate,
+    track: Track,
+    scrolled: Float,
+    moved: Float,
+    ground: Float,
+    open: Float,
+    toX: (Float) -> Float,
+) {
     val apart = 3.4f
-    val umbrellaX = WALKER_X + 30
-    val umbrellaWide = 66 * open
+    val umbrellaX = WALKER_X + mate.shelterX
+    val umbrellaWide = mate.shelterWide * open
     for (i in (scrolled / apart).toInt() - 2..((scrolled + PAGE_WIDTH) / apart).toInt() + 8) {
         val hours = (i + dice(i)) * apart / HOUR_WIDE
         val level = track.level(hours)
         if (level <= 0f || dice(i, 1) > 0.14f + level * 0.95f) continue
         val x = toX(hours)
         val fromMiddle = (x - umbrellaX) / umbrellaWide.coerceAtLeast(1f)
-        val bottom = if (abs(fromMiddle) < 1) ground - 172 + fromMiddle * fromMiddle * 22 else ground
+        val bottom = if (abs(fromMiddle) < 1) ground - mate.shelterHigh + fromMiddle * fromMiddle * 22 else ground
         val top = CLOUD_TOP + level * CLOUD_DROP
         val strength = if (track.counts(hours)) 1f else 0.45f
         val start = dice(i, 2)

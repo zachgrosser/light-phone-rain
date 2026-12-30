@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @Composable
-fun DrizzleTheme(content: @Composable () -> Unit) {
+fun RainTheme(content: @Composable () -> Unit) {
     val colors by LightThemeController.colors.collectAsState()
     LightTheme(colors = colors) {
         Box(
@@ -91,8 +91,8 @@ class SettingsScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Se
     @Composable
     override fun Content() {
         val settings by viewModel.settings.collectAsState()
-        DrizzleTheme {
-            val current = settings ?: return@DrizzleTheme
+        RainTheme {
+            val current = settings ?: return@RainTheme
             SettingsContent(
                 settings = current,
                 onBack = { goBack() },
@@ -162,7 +162,7 @@ class ChoiceScreen(
 ) : SimpleLightScreen<Int?>(sealedActivity) {
     @Composable
     override fun Content() {
-        DrizzleTheme {
+        RainTheme {
             Column(modifier = Modifier.fillMaxSize()) {
                 LightTopBar(
                     leftButton = backButton { goBack() },
@@ -194,7 +194,7 @@ class ChoiceScreen(
 class AboutScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(sealedActivity) {
     @Composable
     override fun Content() {
-        DrizzleTheme { AboutContent(onBack = { goBack() }) }
+        RainTheme { AboutContent(onBack = { goBack() }) }
     }
 }
 
@@ -216,7 +216,7 @@ fun AboutContent(onBack: () -> Unit) {
                 LightText(text = body, variant = LightTextVariant.Copy)
             }
             LightText(
-                text = "Drizzle $DRIZZLE_VERSION",
+                text = "Rainmate $APP_VERSION",
                 variant = LightTextVariant.Detail,
                 lighten = true,
                 modifier = Modifier.padding(vertical = unit),
@@ -226,7 +226,7 @@ fun AboutContent(onBack: () -> Unit) {
 }
 
 private val ABOUT: List<Pair<String?, String>> = listOf(
-    null to "Drizzle tells you when rain is on the way, and what the weather did yesterday.",
+    null to "Rainmate tells you when rain is on the way, and what the weather did yesterday.",
     "Forecasts" to "Weather data by Open-Meteo.com (https://open-meteo.com), under the Creative Commons " +
         "Attribution 4.0 license (CC BY 4.0). Open-Meteo uses forecasts from national weather services, " +
         "such as KNMI in the Netherlands and DWD in Germany, and picks the most detailed one for where you are.\n\n" +
@@ -234,17 +234,17 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "from hourly forecasts.",
     "Radar" to "In the Netherlands and most of Belgium, the next 2 hours come from KNMI's rain radar. " +
         "Source: KNMI (https://dataplatform.knmi.nl), under CC BY 4.0, averaged over 3 by 3 km. If the radar " +
-        "can't be reached, Drizzle uses Open-Meteo.",
+        "can't be reached, Rainmate uses Open-Meteo.",
     "Yesterday" to "Yesterday's weather is worked out by the same weather models, so it's a close estimate, " +
         "not a measurement.",
     "Places" to "Place names come from GeoNames (https://www.geonames.org), under CC BY 4.0, through Open-Meteo. " +
         "What you search for is sent to Open-Meteo. Your places are saved on this phone. Alerts are only for " +
         "where you are.",
-    "Location" to "Drizzle uses the location set on your Light dashboard, or the phone's location if " +
+    "Location" to "Rainmate uses the location set on your Light dashboard, or the phone's location if " +
         "there isn't one. It's rounded to about a kilometre and sent to " +
-        "Open-Meteo. In and around the Netherlands and Belgium it's also sent to Drizzle's own radar server, " +
+        "Open-Meteo. In and around the Netherlands and Belgium it's also sent to Rainmate's own radar server, " +
         "through Cloudflare. That server doesn't save it.",
-    "Alerts" to "Drizzle checks about every 15 minutes, and the phone may wait longer to save battery, " +
+    "Alerts" to "Rainmate checks about every 15 minutes, and the phone may wait longer to save battery, " +
         "so an alert can come late. A rain alert comes when rain is less than an hour away. The morning " +
         "forecast only comes on days when rain is possible.\n\nForecasts can be wrong.",
 )

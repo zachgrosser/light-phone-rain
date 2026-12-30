@@ -32,7 +32,7 @@ class YesterdayScreen(
 ) : SimpleLightScreen<Unit>(sealedActivity) {
     @Composable
     override fun Content() {
-        DrizzleTheme { YesterdayContent(yesterday, utcOffsetSeconds, imperial, onBack = { goBack() }) }
+        RainTheme { YesterdayContent(yesterday, utcOffsetSeconds, imperial, onBack = { goBack() }) }
     }
 }
 

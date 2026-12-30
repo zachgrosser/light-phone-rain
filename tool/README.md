@@ -1,28 +1,29 @@
-# Drizzle
+# Rainmate
 
 A Light Phone tool that tells you when rain is on the way.
 
 - **The main screen** is one sentence, like "Light rain at 14:20. For half an hour. Dry until then." Rain, snow or lightning falls on the words for a few seconds, more when there's more of it.
 - **Looking back:** a line at the bottom compares now with 6 hours ago, and today with yesterday. "6 hours ago" is left out when that was at night. Tap it for yesterday's weather.
-- **The next hours:** tap the sentence to see them in one of three ways. The icon at the top right switches to the next one, and Drizzle remembers it. Tapping the screen goes through them too, and then back to the main screen. Turn the wheel or drag to look up to 18 hours further.
-  - **The window:** the next 6 hours as a chart. Rain falls into it like water, snow piles up, and lightning strikes at the worst of a thunderstorm.
-  - **The walk:** someone and their dog walk through the coming hours, down a street in Amsterdam. The umbrella opens when it's needed. The lower the cloud, the heavier the rain.
+- **The next hours:** tap the sentence to see them in one of four ways. The icon at the top right switches to the next one, and Rainmate remembers it. Tapping the screen goes through them too, and then back to the main screen. Turn the wheel or drag to look up to 18 hours further.
+  - **The dog:** a child and a big dog walk through the coming hours, down a street in Amsterdam. The dog carries the umbrella, and holds it up when it's needed. The lower the cloud, the heavier the rain.
+  - **The heron:** the same walk with a heron, which lifts its wing when it rains.
   - **The clock:** the next 12 hours where they are on a clock, so rain at four is at the 4. Longer strokes are heavier rain, dots are snow.
+  - **The window:** the next 6 hours as a chart. Rain falls into it like water, snow piles up, and lightning strikes at the worst of a thunderstorm.
 
   Anything fainter is a few drops at most, or rain that's unlikely.
 - **Places:** search for other places and switch between them. The list button opens them; "Here" is always first.
 - **Rain alerts:** a notification when rain is less than an hour away, once per spell of rain. Only for where you are, not for saved places.
 - **Morning forecast:** at a time you choose, a notification on days when rain is possible.
 
-Tool id `com.zachgrosser.rain`, shown as Drizzle.
+Tool id `com.zachgrosser.rain`, shown as Rainmate.
 
 ## How it works
 
-In the Netherlands and most of Belgium, the next 2 hours come from KNMI's rain radar in 5-minute steps, through Drizzle's own server (see [`server/`](../server/README.md)). If that can't be reached, Drizzle uses Open-Meteo instead. Only places in and near those countries are ever sent to it.
+In the Netherlands and most of Belgium, the next 2 hours come from KNMI's rain radar in 5-minute steps, through Rainmate's own server (see [`server/`](../server/README.md)). If that can't be reached, Rainmate uses Open-Meteo instead. Only places in and near those countries are ever sent to it.
 
 Everything else comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), which uses national weather services' models and picks the most detailed one for each place. Location comes from the Light dashboard, or the phone's location if there isn't one, rounded to two decimals (about a kilometre) before it's sent. Place search is Open-Meteo's too, with names from [GeoNames](https://www.geonames.org) (CC BY 4.0).
 
-Yesterday comes from the same weather models as the forecast, so it's an estimate, not a measurement. Drizzle leaves the week ahead, wind, UV and sunrise to Light's own Weather tool.
+Yesterday comes from the same weather models as the forecast, so it's an estimate, not a measurement. Rainmate leaves the week ahead, wind, UV and sunrise to Light's own Weather tool.
 
 Alerts come from a `LightWork` job that runs about every 15 minutes. Android decides exactly when, so an alert can be late. There's no push.
 
@@ -30,10 +31,10 @@ Alerts come from a `LightWork` job that runs about every 15 minutes. Android dec
 | --- | --- |
 | `Forecast.kt` | Open-Meteo's response, turned into periods of time with rain in mm |
 | `Rain.kt` | Rain logic and wording: next 2 hours, rest of today, when to alert |
-| `Words.kt` | The sentences on the main screen, in notifications and with the three views |
+| `Words.kt` | The sentences on the main screen, in notifications and with the four views |
 | `Curve.kt` | The chart's height scale and smooth line |
-| `Track.kt` | The forecast as the three views use it, in hours from now |
-| `WalkView.kt`, `Walker.kt`, `ClockView.kt`, `WindowView.kt` | The three views |
+| `Track.kt` | The forecast as the four views use it, in hours from now |
+| `WalkView.kt`, `Mates.kt`, `ClockView.kt`, `WindowView.kt` | The four views |
 | `Sketch.kt`, `Pens.kt`, `ViewIcons.kt` | Drawing: shapes and labels, many lines at once, and the icons |
 | `RainOnWords.kt` | Rain, snow and lightning landing on the text |
 | `Yesterday.kt` | Yesterday's rain and temperature, and the comparison with today |

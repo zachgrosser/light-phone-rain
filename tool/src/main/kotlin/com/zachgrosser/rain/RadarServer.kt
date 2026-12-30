@@ -37,6 +37,6 @@ private suspend fun fetchRadar(latitude: Double, longitude: Double, nowMs: Long)
                 parameter("lon", longitude)
             }
             if (response.status.isSuccess()) response.body<RadarResponse>().toPeriods(nowMs) else null
-        }.onFailure { Log.w("Drizzle", "The radar server can't be reached") }.getOrNull()
+        }.onFailure { Log.w("Rainmate", "The radar server can't be reached") }.getOrNull()
     }
 }

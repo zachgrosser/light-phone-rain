@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.flow.first
 
 const val RAIN_CHECK_JOB = "rain-check"
-private const val TAG = "Drizzle"
+private const val TAG = "Rainmate"
 
 fun scheduleRainCheck(context: SealedLightContext, settings: Settings) {
     if (settings.anyAlerts) {
