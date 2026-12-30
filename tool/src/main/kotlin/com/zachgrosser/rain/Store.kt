@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
-data class Settings(val rainAlerts: Boolean, val morningTime: LocalTime?, val imperial: Boolean) {
+data class Settings(val rainAlerts: Boolean, val morningTime: LocalTime?, val imperial: Boolean, val view: ChartView) {
     val anyAlerts get() = rainAlerts || morningTime != null
 }
 
@@ -40,6 +40,7 @@ class Store(private val dataStore: DataStore<Preferences>) {
         val rainAlerts = booleanPreferencesKey("rain_alerts")
         val morningMinutes = intPreferencesKey("morning_minutes")
         val imperial = booleanPreferencesKey("imperial")
+        val view = stringPreferencesKey("chart_view")
         val places = stringPreferencesKey("places")
         val lastMorning = stringPreferencesKey("last_morning")
     }
@@ -56,12 +57,15 @@ class Store(private val dataStore: DataStore<Preferences>) {
                 else -> LocalTime.of(minutes / 60, minutes % 60)
             },
             imperial = prefs[Keys.imperial] ?: false,
+            view = ChartView.entries.firstOrNull { it.name == prefs[Keys.view] } ?: ChartView.Window,
         )
     }
 
     suspend fun setRainAlerts(on: Boolean) = dataStore.edit { it[Keys.rainAlerts] = on }
 
     suspend fun setImperial(on: Boolean) = dataStore.edit { it[Keys.imperial] = on }
+
+    suspend fun setView(view: ChartView) = dataStore.edit { it[Keys.view] = view.name }
 
     val places: Flow<List<Place>> = dataStore.data.map(::readPlaces)
 

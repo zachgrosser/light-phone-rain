@@ -13,6 +13,7 @@ data class Period(
     val mm: Double,
     val chance: Int? = null,
     val kind: Kind = Kind.Rain,
+    val daylight: Boolean = true,
 )
 
 enum class Kind { Rain, Snow, FreezingRain, Thunder }
@@ -37,7 +38,7 @@ data class Forecast(
     val utcOffsetSeconds: Int,
     // the next couple of hours, in steps of 5 minutes (radar) or 15
     val soon: List<Period>,
-    // from the start of yesterday to the end of tomorrow
+    // from the start of yesterday to the end of the day after tomorrow
     val hours: List<Period>,
     val temperatures: List<Reading> = emptyList(),
     val fromRadar: Boolean = false,
@@ -56,10 +57,11 @@ internal data class OpenMeteoSeries(
     val precipitation: List<Double?> = emptyList(),
     @SerialName("precipitation_probability") val precipitationProbability: List<Int?> = emptyList(),
     @SerialName("weather_code") val weatherCode: List<Int?> = emptyList(),
+    @SerialName("is_day") val isDay: List<Int?> = emptyList(),
     @SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
 )
 
-// Open-Meteo stamps rain with the end of the period it covers. Temperatures are for the exact time.
+// Open-Meteo stamps rain with the end of the period it covers. Temperatures and daylight are for the exact time.
 internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, fetchedAtMs: Long): Forecast {
     val offset = ZoneOffset.ofTotalSeconds(utcOffsetSeconds)
     fun toMs(time: String) = LocalDateTime.parse(time).toInstant(offset).toEpochMilli()
@@ -74,6 +76,7 @@ internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, f
                 mm = mm,
                 chance = series.precipitationProbability.getOrNull(i),
                 kind = kindOf(series.weatherCode.getOrNull(i)),
+                daylight = series.isDay.getOrNull(i - 1) != 0,
             )
         }
     }
