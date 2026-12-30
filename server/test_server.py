@@ -1,4 +1,5 @@
 import io
+import json
 import tarfile
 import threading
 import unittest
@@ -9,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import h5py
 import numpy as np
 
+import alerts
 import eccc
 import server
 from dwd import Germany
@@ -276,6 +278,107 @@ class NorthAmericaTest(unittest.TestCase):
     def test_old_forecasts_are_not_used(self):
         self.issued -= timedelta(minutes=30)
         self.assertRaises(Unavailable, eccc.NorthAmerica(self.look_up).rain, 40.71, -74.01)
+
+
+SQUARE = [[4.0, 52.0], [5.0, 52.0], [5.0, 53.0], [4.0, 53.0], [4.0, 52.0]]
+HOLE = [[4.4, 52.4], [4.6, 52.4], [4.6, 52.6], [4.4, 52.6], [4.4, 52.4]]
+
+
+def knmi_snapshot(color="yellow", status="active", area=None, phenomenon="wind"):
+    return {"warnings": [{
+        "phenomenon": phenomenon, "warning_type": "warning", "operational_status": "Actual",
+        "texts": {"en": {"headline": "Strong gusts.", "description": "Until midnight.", "detailed_description": "Around 90 km/h."}},
+        "parts": [{
+            "color": color, "status": status, "area": area or {"type": "Polygon", "coordinates": [SQUARE]},
+            "guidance": {"en": {"impact": "Falling branches.", "instruction": "Avoid woods."}},
+            "version_dt": "2026-12-26T13:11:00Z", "onset": "2026-12-26T20:00:00Z", "expires": "2026-12-26T23:00:00Z",
+        }],
+    }]}
+
+
+class FakeWarnings:
+    def __init__(self, snapshot):
+        self.snapshot = snapshot
+        self.asked = 0
+
+    def latest_warnings(self):
+        self.asked += 1
+        if self.snapshot is None:
+            raise urllib.error.URLError("offline")
+        return "public_warnings_1.json"
+
+    def warnings(self, name):
+        return json.dumps(self.snapshot).encode()
+
+
+class WarningsTest(unittest.TestCase):
+    def ask(self, warnings, place):
+        return server.answer([], f"/v1/warnings?lat={place[0]}&lon={place[1]}", warnings)
+
+    def test_a_dutch_warning(self):
+        status, body = self.ask(alerts.Warnings(FakeWarnings(knmi_snapshot())), (52.37, 4.9))
+        self.assertEqual(200, status)
+        [one] = body["warnings"]
+        self.assertEqual(("KNMI", 1, "code yellow for wind"), (one["by"], one["level"], one["title"]))
+        self.assertEqual(3 * 3600, one["end"] - one["start"])
+        self.assertTrue(one["text"].startswith("Strong gusts.\n\nUntil midnight."))
+
+    def test_only_inside_the_area(self):
+        self.assertEqual([], alerts.from_knmi(knmi_snapshot(), 51.92, 4.48))
+        with_hole = {"type": "MultiPolygon", "coordinates": [[SQUARE, HOLE]]}
+        self.assertEqual([], alerts.from_knmi(knmi_snapshot(area=with_hole), 52.5, 4.5))
+        self.assertEqual(1, len(alerts.from_knmi(knmi_snapshot(area=with_hole), 52.2, 4.5)))
+
+    def test_amber_is_orange_and_road_ice_is_icy_roads(self):
+        [one] = alerts.from_knmi(knmi_snapshot(color="amber", phenomenon="road-ice"), 52.37, 4.9)
+        self.assertEqual((2, "code orange for icy roads"), (one["level"], one["title"]))
+
+    def test_what_is_over_is_left_out(self):
+        self.assertEqual([], alerts.from_knmi(knmi_snapshot(status="expired"), 52.37, 4.9))
+
+    def test_unknown_is_not_the_same_as_no_warnings(self):
+        self.assertEqual(503, self.ask(alerts.Warnings(FakeWarnings(None)), (52.37, 4.9))[0])
+        self.assertEqual((200, {"warnings": []}), self.ask(alerts.Warnings(FakeWarnings({"warnings": []})), (52.37, 4.9)))
+
+    def test_knmi_is_asked_once_in_five_minutes(self):
+        knmi = FakeWarnings(knmi_snapshot())
+        warnings = alerts.Warnings(knmi)
+        for place in (52.37, 4.9), (52.1, 4.3), (51.9, 4.5):
+            self.ask(warnings, place)
+        self.assertEqual(1, knmi.asked)
+
+    def test_germany(self):
+        alert = {
+            "severity": "severe", "category": "met", "headline_en": "Official SEVERE WEATHER WARNING of VIOLENT STORM GUSTS",
+            "description_en": "Level 3 of 4.", "instruction_en": None, "effective": "2026-12-29T16:57:00+00:00",
+            "onset": "2026-12-29T23:00:00+00:00", "expires": None,
+        }
+        [one] = alerts.from_dwd({"alerts": [alert, {**alert, "severity": "minor"}]})
+        self.assertEqual(("severe weather warning of violent storm gusts", "Level 3 of 4.", None), (one["title"], one["text"], one["end"]))
+        self.assertEqual([], alerts.from_dwd(None))
+        [high] = alerts.from_dwd({"alerts": [{**alert, "description_en": "Height range: > 1000 m; Max. gusts: 100 km/h"}]})
+        self.assertTrue(high["title"].endswith("gusts above 1000 m"))
+
+    def test_the_united_states(self):
+        alert = {
+            "severity": "Severe", "category": "Met", "status": "Actual", "messageType": "Alert", "event": "High Wind Warning",
+            "description": "* WHAT...Gusts up\nto 60 mph.\n\n* WHERE...Here.", "instruction": None, "sent": "2026-12-29T13:27:00-08:00",
+            "onset": "2026-12-30T07:00:00-08:00", "ends": None, "expires": "2026-12-30T13:00:00-08:00",
+        }
+        found = alerts.from_nws({"features": [{"properties": alert}, {"properties": {**alert, "category": "Safety"}}]})
+        self.assertEqual(["* WHAT...Gusts up to 60 mph.\n\n* WHERE...Here."], [one["text"] for one in found])
+
+    def test_canada(self):
+        alert = {
+            "alert_type": "warning", "status_en": "issued", "risk_colour_en": "orange", "alert_name_en": "winter storm warning",
+            "alert_text_en": "Snow.", "publication_datetime": "2026-12-29T19:38:35.814Z",
+            "validity_datetime": "2026-12-30T02:00:00.000Z", "event_end_datetime": None, "expiration_datetime": "2026-12-30T11:38:35.814Z",
+        }
+        canada = alerts.Canada(lambda url: {"features": [{"properties": alert}, {"properties": {**alert, "status_en": "ended"}}]})
+        [one] = canada(43.65, -79.38)
+        self.assertEqual((2, "orange winter storm warning"), (one["level"], one["title"]))
+        canada.asked = alerts.MOST_CANADA_PER_DAY
+        self.assertRaises(Unavailable, canada, 43.65, -79.38)
 
 
 if __name__ == "__main__":

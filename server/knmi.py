@@ -9,6 +9,7 @@ from agent import USER_AGENT
 API = "https://api.dataplatform.knmi.nl/open-data/v1/datasets"
 FORECAST = "radar_forecast/versions/2.0"
 MEASURED = "nl_rdr_data_rtcor_5m/versions/1.0"
+WARNINGS = "KNMI-public-weather-warnings/versions/1.0"
 
 
 class Knmi:
@@ -32,6 +33,14 @@ class Knmi:
 
     def forecast(self, name):
         return self._download(FORECAST, name)
+
+    def latest_warnings(self):
+        # the same warnings also come as XML, one file each
+        files = self._json(f"{API}/{WARNINGS}/files?orderBy=created&sorting=desc&maxKeys=100")["files"]
+        return next(file["filename"] for file in files if file["filename"].endswith(".json"))
+
+    def warnings(self, name):
+        return self._download(WARNINGS, name)
 
     def measured_for(self, forecast_name):
         return self._download(MEASURED, forecast_name.replace("RAC_FM", "RAC_RT"))

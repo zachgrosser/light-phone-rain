@@ -31,11 +31,28 @@ GET /v1/nowcast?lat=52.37&lon=4.90
 | 404 `out of range` | Not covered, or too close to the edge of what the radar sees (100 km, or 80 km in North America) |
 | 503 | There should be radar here, but there's nothing recent |
 
+## Warnings
+
+```
+GET /v1/warnings?lat=52.37&lon=4.90
+
+{"warnings": [{"by": "KNMI", "level": 1, "title": "code yellow for wind", "text": "...", "issued": 1798319460, "start": 1798344000, "end": 1798354800}]}
+```
+
+`level` goes from 1 to 3 (yellow, orange, red). `text` is what the weather service wrote. An empty list means there are no warnings; 503 means they couldn't be looked up.
+
+| Where | From | Left out |
+| --- | --- | --- |
+| The Netherlands | KNMI's [public weather warnings](https://dataplatform.knmi.nl/dataset/knmi-public-weather-warnings-1-0) (CC BY 4.0), checked at most every 5 minutes | "Potentially dangerous weather" without a colour |
+| Germany | DWD's warnings through [Bright Sky](https://brightsky.dev), one place at a time | DWD's lowest level, for ordinary wind and frost |
+| The United States | [api.weather.gov](https://www.weather.gov/documentation/services-web-api), one place at a time | Minor ones, and anything that isn't weather |
+| Canada | [Weather alerts](https://eccc-msc.github.io/open-data/en/msc-data/alerts/readme_alerts-geomet/), one place at a time, at most 20,000 a day | Statements |
+
 `GET /health` says whether KNMI's radar is recent.
 
 ## Privacy
 
-Requests hold a rounded location. The server never logs them or writes them down. For North America it asks Environment and Climate Change Canada about that location, from the Pi's own address, and remembers the answer for 5 minutes and whether the radar sees the place for a day, in memory only. With the tunnel, requests pass through Cloudflare, which can see the address and the location in them.
+Requests hold a rounded location. The server never logs them or writes them down. For warnings outside the Netherlands, and for radar in North America, it asks the weather service or Bright Sky about that location, from the Pi's own address, and remembers the answer for 5 minutes and whether the radar sees the place for a day, in memory only. With the tunnel, requests pass through Cloudflare, which can see the address and the location in them.
 
 ## Try it on a computer
 

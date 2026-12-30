@@ -10,6 +10,7 @@ from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+from alerts import Warnings
 from dwd import Germany
 from eccc import NorthAmerica
 from knmi import Knmi
@@ -84,7 +85,7 @@ class Netherlands:
             time.sleep(wait)
 
 
-def answer(sources, target):
+def answer(sources, target, warnings=None):
     """The HTTP status and JSON for a request. The first source that sees the place answers."""
     url = urlsplit(target)
     if url.path == "/health":
@@ -93,7 +94,7 @@ def answer(sources, target):
         ok = radar.current() is not None
         issued = radar.forecast.issued.isoformat() if radar.forecast else None
         return (200 if ok else 503), {"ok": ok, "issued": issued}
-    if url.path != "/v1/nowcast":
+    if url.path not in ("/v1/nowcast", "/v1/warnings"):
         return 404, {"error": "not found"}
     query = parse_qs(url.query)
     try:
@@ -102,6 +103,11 @@ def answer(sources, target):
         return 400, {"error": "lat and lon are needed"}
     if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
         return 400, {"error": "lat or lon is out of bounds"}
+    if url.path == "/v1/warnings":
+        try:
+            return 200, {"warnings": warnings.at(latitude, longitude)}
+        except Unavailable:
+            return 503, {"error": "no recent warnings"}
     missing = False
     for source in sources:
         try:
@@ -121,12 +127,13 @@ def answer(sources, target):
 
 class Handler(BaseHTTPRequestHandler):
     sources = ()
+    warnings = None
     timeout = 10
     server_version = "RainmateRadar"
     sys_version = ""
 
     def do_GET(self):
-        status, body = answer(self.sources, self.path)
+        status, body = answer(self.sources, self.path, self.warnings)
         data = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -147,11 +154,13 @@ def main():
         raise SystemExit("KNMI_API_KEY is missing")
     # reading a map takes the most memory, so only one at a time
     loading = threading.Lock()
-    netherlands = Netherlands(Knmi(key), loading)
+    knmi = Knmi(key)
+    netherlands = Netherlands(knmi, loading)
     threading.Thread(target=netherlands.run, daemon=True).start()
     germany = Germany(loading)
     threading.Thread(target=germany.run, daemon=True).start()
     Handler.sources = [netherlands, germany, NorthAmerica()]
+    Handler.warnings = Warnings(knmi)
     port = int(os.environ.get("PORT", "8377"))
     log.info("Listening on 127.0.0.1:%d", port)
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

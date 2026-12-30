@@ -29,6 +29,11 @@ In some countries, the next hour or two comes from rain radar, through Rainmate'
 
 If there's no radar, or the server can't be reached, Rainmate uses Open-Meteo instead. Only places in and near those countries are ever sent to the server.
 
+The main screen also mentions:
+
+- **Wind,** when gusts of 75 km/h or more are expected.
+- **Official warnings,** for the Netherlands (KNMI), Germany (DWD), the United States (NWS) and Canada. They come through the same server, in the words of the service that issued them. Tap one to read all of it. There are no notifications for them.
+
 Everything else comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), which uses national weather services' models and picks the most detailed one for each place. Location comes from the Light dashboard, or the phone's location if there isn't one, rounded to two decimals (about a kilometre) before it's sent. Place search is Open-Meteo's too, with names from [GeoNames](https://www.geonames.org) (CC BY 4.0).
 
 Yesterday comes from the same weather models as the forecast, so it's an estimate, not a measurement. Rainmate leaves the week ahead, wind, UV and sunrise to Light's own Weather tool.
@@ -52,6 +57,7 @@ Alerts come from a `LightWork` job that runs about every 15 minutes. Android dec
 | `Yesterday.kt` | Yesterday's rain and temperature, and the comparison with today |
 | `Places.kt` | Saved places and search results |
 | `OpenMeteo.kt` | The requests to Open-Meteo |
+| `Warnings.kt`, `WarningsScreen.kt` | Extreme wind, and official weather warnings |
 | `Radar.kt`, `RadarServer.kt` | The radar, where there is any, and how it's combined with Open-Meteo |
 | `Store.kt` | Settings, places, location and the last forecast, in the SDK's DataStore |
 | `RainCheck.kt` | The background job that sends alerts |

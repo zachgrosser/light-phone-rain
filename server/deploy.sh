@@ -18,7 +18,7 @@ SOCKET_DIR="$(mktemp -d /tmp/drizzle.XXXXXX)"
 SSH=(ssh -o ControlMaster=auto -o "ControlPath=$SOCKET_DIR/ssh" -o ControlPersist=120)
 trap '"${SSH[@]}" -O exit "$PI" 2>/dev/null || true; rm -rf "$SOCKET_DIR"' EXIT
 
-FILES=(server.py source.py agent.py radar.py knmi.py dwd.py eccc.py requirements.txt drizzle-radar.service install.sh drizzle-tunnel.service tunnel.sh)
+FILES=(server.py source.py agent.py radar.py knmi.py dwd.py eccc.py alerts.py requirements.txt drizzle-radar.service install.sh drizzle-tunnel.service tunnel.sh)
 
 echo "Connecting to $PI (type the Pi's password if it asks)..."
 "${SSH[@]}" "$PI" 'mkdir -p ~/drizzle-radar && chmod 700 ~/drizzle-radar'

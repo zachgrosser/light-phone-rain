@@ -29,6 +29,10 @@ internal fun kindOf(weatherCode: Int?): Kind = when (weatherCode) {
 @Serializable
 data class Reading(val atMs: Long, val celsius: Double)
 
+// The strongest gust in the hour before atMs.
+@Serializable
+data class Gust(val atMs: Long, val kmh: Double)
+
 @Serializable
 data class Forecast(
     val fetchedAtMs: Long,
@@ -42,6 +46,9 @@ data class Forecast(
     val hours: List<Period>,
     val temperatures: List<Reading> = emptyList(),
     val fromRadar: Boolean = false,
+    val gusts: List<Gust> = emptyList(),
+    // null when they couldn't be looked up
+    val warnings: List<Warning>? = null,
 )
 
 @Serializable
@@ -59,6 +66,7 @@ internal data class OpenMeteoSeries(
     @SerialName("weather_code") val weatherCode: List<Int?> = emptyList(),
     @SerialName("is_day") val isDay: List<Int?> = emptyList(),
     @SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
+    @SerialName("wind_gusts_10m") val gusts: List<Double?> = emptyList(),
 )
 
 // Open-Meteo stamps rain with the end of the period it covers. Temperatures and daylight are for the exact time.
@@ -89,6 +97,9 @@ internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, f
         hours = hourly.periods(60),
         temperatures = hourly?.let { series ->
             series.time.zip(series.temperature) { time, celsius -> celsius?.let { Reading(toMs(time), it) } }
+        }.orEmpty().filterNotNull(),
+        gusts = hourly?.let { series ->
+            series.time.zip(series.gusts) { time, kmh -> kmh?.let { Gust(toMs(time), it) } }
         }.orEmpty().filterNotNull(),
     )
 }

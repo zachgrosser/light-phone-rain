@@ -17,7 +17,7 @@ import java.util.Locale
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 
-const val APP_VERSION = "0.8.2"
+const val APP_VERSION = "0.9.0"
 private const val FORECAST_TIMEOUT_MS = 15_000L
 private const val USER_AGENT = "Rainmate/$APP_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 
@@ -48,7 +48,7 @@ object OpenMeteo {
                 Locale.ROOT,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
                     "&minutely_15=precipitation,weather_code&forecast_minutely_15=10" +
-                    "&hourly=precipitation,precipitation_probability,weather_code,temperature_2m,is_day" +
+                    "&hourly=precipitation,precipitation_probability,weather_code,temperature_2m,is_day,wind_gusts_10m" +
                     "&past_days=1&forecast_days=3&timezone=auto",
                 lat,
                 lon,
