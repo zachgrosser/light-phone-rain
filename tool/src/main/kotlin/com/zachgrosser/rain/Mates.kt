@@ -16,10 +16,22 @@ import kotlin.math.sin
 private const val HALF_TURN = PI.toFloat()
 
 // Who walks along, and where they keep the rain off: the middle, half the width, and the height above the street.
-enum class Mate(val shelterX: Float, val shelterWide: Float, val shelterHigh: Float) {
-    Dog(34f, 80f, 192f),
-    Heron(-36f, 74f, 182f),
+// Then how many seconds the umbrella or the wing takes.
+enum class Mate(
+    val shelterX: Float,
+    val shelterWide: Float,
+    val shelterHigh: Float,
+    val openSeconds: Float,
+    val closeSeconds: Float,
+) {
+    Dog(34f, 80f, 192f, 0.8f, 0.8f),
+    Heron(-36f, 74f, 182f, 1.1f, 0.95f);
+
+    // how much of the shelter there is
+    fun shelter(open: Float) = shelterWide * if (this == Dog) spreadOf(open) else open
 }
+
+private fun spreadOf(open: Float) = ((open - 0.3f) / 0.7f).coerceAtLeast(0f)
 
 // The ground is at 0. walked counts strides.
 fun Sketch.mates(mate: Mate, walked: Float, pose: Pose, wind: Float, snow: Boolean) = when (mate) {
@@ -100,23 +112,10 @@ private fun Path.tufts(points: FloatArray) {
 }
 
 private fun Sketch.dogHead(pose: Pose, snow: Boolean) {
-    // in its mouth: a stick when it's dry, an umbrella when it rains
-    // the stick shrinks away before the umbrella grows
-    val stick = 1 - pose.open / 0.15f
-    if (stick > 0) {
-        placed(16f, 10f, -0.05f, stick) {
-            line(-34f, 5f, 30f, -3f, 3f)
-            stroke(2.8f) { arc(-34f, 0f, 5f, HALF_TURN / 2, HALF_TURN, true) }
-            cut(1f) {
-                moveTo(8f, 1.5f)
-                quadraticTo(24f, -7f, 44f, -6f)
-                quadraticTo(28f, 5f, 9f, 4.5f)
-            }
-        }
-    } else {
-        placed(17f, 9f, -0.42f - pose.flipped * 0.06f, (-stick * 0.3f).coerceAtMost(1f)) {
-            umbrella(96f, 72f, 32f, pose, snow)
-        }
+    // its umbrella: folded across its mouth when it's dry, and swung up before it opens
+    val lifted = (pose.open / 0.5f).coerceAtMost(1f)
+    placed(mix(16f, 17f, lifted), mix(10f, 9f, lifted), mix(1.4f, -0.42f - pose.flipped * 0.06f, lifted)) {
+        shifted(0f, 25 * (1 - lifted)) { umbrella(96f, 72f, 32f, spreadOf(pose.open), pose.flipped, snow) }
     }
     cut(1f) {
         moveTo(-17f, 12f)
@@ -369,12 +368,13 @@ private fun Sketch.rainHood() {
 }
 
 // Held at 0. In a storm it turns inside out.
-private fun Sketch.umbrella(long: Float, fullWidth: Float, fullHeight: Float, pose: Pose, snow: Boolean) {
-    val open = pose.open
-    val wide = 5 + (fullWidth - 5) * open
-    val tall = fullHeight * open * (1 - pose.flipped * 1.75f)
+private fun Sketch.umbrella(long: Float, fullWidth: Float, fullHeight: Float, open: Float, flipped: Float, snow: Boolean) {
+    // the ribs swing out from the pole, so the cloth starts long and narrow
+    val wide = mix(5f, fullWidth, sin(open * HALF_TURN / 2))
+    val high = mix(38f, fullHeight, open) + 10 * sin(open * HALF_TURN)
+    val tall = high * (1 - flipped * 1.75f)
     val top = -mix(long * 0.64f, long, open)
-    val rim = top + fullHeight * open * 0.93f * (1 - pose.flipped)
+    val rim = top + high * 0.93f * (1 - flipped)
     line(0f, 9f, 0f, top, 2.6f)
     stroke(2.6f) { arc(-4f, 9f, 4f, 0f, HALF_TURN, true) }
     fun Path.dome() {
@@ -385,12 +385,12 @@ private fun Sketch.umbrella(long: Float, fullWidth: Float, fullHeight: Float, po
         dome()
         for (i in 0..5) {
             val start = wide - i * wide / 3
-            quadraticTo(start - wide / 6, rim - (if (pose.flipped > 0.5f) -4 else 7) * open, start - wide / 3, rim)
+            quadraticTo(start - wide / 6, rim - (if (flipped > 0.5f) -4 else 7) * open, start - wide / 3, rim)
         }
     }
-    for (i in -2..2) {
+    if (open > 0) for (i in -2..2) {
         val x = i * wide / 3
-        stroke(1.4f, color = paper) {
+        stroke(1.4f * (open * 4).coerceAtMost(1f), color = paper) {
             moveTo(x, rim - 1)
             quadraticTo(x * 0.84f, rim - tall * 0.8f, 0f, rim - tall)
         }

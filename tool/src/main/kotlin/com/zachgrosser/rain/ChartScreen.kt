@@ -80,7 +80,7 @@ class ChartScreen(
     private val onView: (ChartView) -> Unit,
 ) : SimpleLightScreen<Unit>(sealedActivity) {
     private val track = Track(forecast, nowMs, imperial)
-    private val motion = Motion(track)
+    private val motion = Motion(track) { view.mate }
     private val street = Street.at(forecast.latitude, forecast.longitude)
     private var view by mutableStateOf(firstView)
     private var roundStart = firstView
@@ -137,7 +137,7 @@ class ChartScreen(
 
 // Where the reader is, and everything that moves. Android's animations can be switched off on a Light Phone,
 // so this counts the frames itself.
-class Motion(private val track: Track) {
+class Motion(private val track: Track, private val mate: () -> Mate?) {
     private var wanted by mutableFloatStateOf(0f)
     private var left by mutableFloatStateOf(MOVING_SECONDS)
     var ahead by mutableFloatStateOf(0f)
@@ -210,7 +210,12 @@ class Motion(private val track: Track) {
         val openTo = if (track.counts(at)) 1f else 0f
         val flipTo = if (stormy()) 1f else 0f
         val strideTo = if (abs(ahead - before) > 0.0008f) WALKING else STANDING
-        open = towards(open, openTo, seconds / OPENING_SECONDS)
+        val shelter = mate()
+        open = when {
+            shelter == null -> openTo
+            openTo > open -> towards(open, openTo, seconds / shelter.openSeconds)
+            else -> towards(open, openTo, seconds / shelter.closeSeconds)
+        }
         flipped = towards(flipped, flipTo, seconds / FLIPPING_SECONDS)
         stride = ease(stride, strideTo, seconds * 7)
         settling = open != openTo || flipped != flipTo || stride != STANDING
@@ -231,7 +236,6 @@ class Motion(private val track: Track) {
     private companion object {
         const val STANDING = 0.38f
         const val WALKING = 0.8f
-        const val OPENING_SECONDS = 1.1f
         const val FLIPPING_SECONDS = 0.6f
     }
 }
