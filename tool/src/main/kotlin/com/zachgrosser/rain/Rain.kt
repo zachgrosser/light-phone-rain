@@ -114,6 +114,12 @@ fun nowcast(forecast: Forecast, nowMs: Long): Nowcast {
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
+fun howFar(ms: Long): String {
+    val minutes = ms / 60_000
+    val hours = minutes / 60
+    return listOfNotNull("$hours h".takeIf { hours > 0 }, "${minutes % 60} min".takeIf { minutes % 60 > 0 }).joinToString(" ")
+}
+
 fun formatTime(ms: Long, utcOffsetSeconds: Int): String =
     Instant.ofEpochMilli(ms).atOffset(ZoneOffset.ofTotalSeconds(utcOffsetSeconds)).format(clock)
 

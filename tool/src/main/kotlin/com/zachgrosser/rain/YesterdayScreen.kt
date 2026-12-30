@@ -30,6 +30,9 @@ class YesterdayScreen(
     private val utcOffsetSeconds: Int,
     private val imperial: Boolean,
 ) : SimpleLightScreen<Unit>(sealedActivity) {
+    // Rainmate always opens on the main screen
+    override fun onAppPause() = goBack()
+
     @Composable
     override fun Content() {
         RainTheme { YesterdayContent(yesterday, utcOffsetSeconds, imperial, onBack = { goBack() }) }

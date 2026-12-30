@@ -1,7 +1,6 @@
 package com.zachgrosser.rain
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
@@ -13,14 +12,13 @@ private const val HOUR_WIDE = 68f
 private const val WALKER_X = 115f
 private const val CLOUD_TOP = 24f
 private const val CLOUD_DROP = 74f
-private const val HOUSE_APART = 58f
 private const val PEOPLE = 1.1f
 
 // How they stand. open and flipped go from 0 to 1.
 class Pose(val open: Float, val flipped: Float, val stride: Float, val wag: Float)
 
-// A walk through the next hours, down a street in Amsterdam.
-fun Sketch.walk(mate: Mate, track: Track, from: Float, moved: Float, pose: Pose) {
+// A walk through the next hours, down a street that suits the place.
+fun Sketch.walk(mate: Mate, street: Street, track: Track, from: Float, moved: Float, pose: Pose) {
     val ground = pageHeight - 84
     fun x(hours: Float) = WALKER_X + (hours - from) * HOUR_WIDE
     fun hours(x: Float) = from + (x - WALKER_X) / HOUR_WIDE
@@ -37,11 +35,7 @@ fun Sketch.walk(mate: Mate, track: Track, from: Float, moved: Float, pose: Pose)
             } else {
                 sun(452f, 56f, 15f)
             }
-            val passed = from * HOUR_WIDE * 0.35f
-            for (i in (passed / HOUSE_APART).toInt() - 1..((passed + PAGE_WIDTH) / HOUSE_APART).toInt()) {
-                house(i * HOUSE_APART - passed, ground, i, night)
-            }
-            drawLater()
+            backdrop(street, from * HOUR_WIDE * 0.35f, ground, night)
             weather(mate, track, scrolled, moved, ground, pose.open, ::x)
             clouds(track, scrolled, ::x)
             track.strikes.forEach { strike ->
@@ -174,70 +168,4 @@ private fun Sketch.street(track: Track, ground: Float, toX: (Float) -> Float, to
         }
         line(x - 4, ground - 17, x + 4, ground - 17, 1.6f, color = paper)
     }
-}
-
-private fun Sketch.house(left: Float, ground: Float, number: Int, night: Boolean) {
-    val wide = 40 + dice(number, 1) * 16
-    val tall = 92 + dice(number, 2) * 52
-    val top = ground - tall
-    val right = left + wide
-    val middle = left + wide / 2
-    val outline = Path().apply {
-        moveTo(left, ground)
-        lineTo(left, top)
-        when ((dice(number, 3) * 4).toInt()) {
-            // stepped, bell, neck and straight gables
-            0 -> {
-                for (step in 0..3) {
-                    lineTo(left + step * wide / 9, top - step * 7)
-                    lineTo(left + step * wide / 9, top - (step + 1) * 7)
-                }
-                for (step in 3 downTo 0) {
-                    lineTo(right - step * wide / 9, top - (step + 1) * 7)
-                    lineTo(right - step * wide / 9, top - step * 7)
-                }
-            }
-            1 -> {
-                cubicTo(left + 2, top - 14, middle - 11, top - 8, middle - 10, top - 25)
-                quadraticTo(middle, top - 36, middle + 10, top - 25)
-                cubicTo(middle + 11, top - 8, right - 2, top - 14, right, top)
-            }
-            2 -> {
-                lineTo(middle - 9, top)
-                lineTo(middle - 9, top - 20)
-                lineTo(middle, top - 30)
-                lineTo(middle + 9, top - 20)
-                lineTo(middle + 9, top)
-                lineTo(right, top)
-            }
-            else -> {
-                lineTo(left - 2, top - 6)
-                lineTo(right + 2, top - 6)
-                lineTo(right, top)
-            }
-        }
-        lineTo(right, ground)
-    }
-    drawPath(outline, paper)
-    drawPath(outline, ink, 0.34f, Stroke(1.5f))
-    var row = 0
-    while (row * 29 < tall - 42) {
-        for (column in 0..1) {
-            val corner = Offset(left + wide * (0.2f + column * 0.36f), top + 11 + row * 29)
-            val pane = Size(wide * 0.24f, 16f)
-            if (night && dice(number * 9 + row, column) > 0.62f) drawRect(ink, corner, pane, 0.62f)
-            else frame(corner, pane)
-        }
-        row++
-    }
-    frame(Offset(left + wide * 0.36f, ground - 22), Size(wide * 0.28f, 22f))
-}
-
-private fun Sketch.frame(corner: Offset, size: Size) {
-    val right = corner.x + size.width
-    val bottom = corner.y + size.height
-    later(corner.x, corner.y, right, corner.y, 1.5f, 0.34f)
-    later(right, corner.y, right, bottom, 1.5f, 0.34f)
-    later(right, bottom, corner.x, bottom, 1.5f, 0.34f)
-    later(corner.x, bottom, corner.x, corner.y, 1.5f, 0.34f)
 }

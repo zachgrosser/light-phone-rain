@@ -5,10 +5,12 @@ A Light Phone tool that tells you when rain is on the way.
 - **The main screen** is one sentence, like "Light rain at 14:20. For half an hour. Dry until then." Rain, snow or lightning falls on the words for a few seconds, more when there's more of it.
 - **Looking back:** a line at the bottom compares now with 6 hours ago, and today with yesterday. "6 hours ago" is left out when that was at night. Tap it for yesterday's weather.
 - **The next hours:** tap the sentence to see them in one of four ways. The icon at the top right switches to the next one, and Rainmate remembers it. Tapping the screen goes through them too, and then back to the main screen. Turn the wheel or drag to look up to 18 hours further.
-  - **The dog:** a child and a big dog walk through the coming hours, down a street in Amsterdam. The dog carries the umbrella, and holds it up when it's needed. The lower the cloud, the heavier the rain.
-  - **The heron:** the same walk with a heron, which lifts its wing when it rains.
-  - **The clock:** the next 12 hours where they are on a clock, so rain at four is at the 4. Longer strokes are heavier rain, dots are snow.
+  - **The dog:** a child and a big dog walk through the coming hours. The dog carries the umbrella, and holds it up when it's needed. The lower the cloud, the heavier the rain.
+  - **The heron:** the same walk with a heron, which lifts its wing when it rains. Play, next to the icon, walks both of them through the hours. The street behind them suits the place: canal houses in Amsterdam and other old Dutch cities, towers in big cities, and cottages everywhere else.
+  - **The clock:** the next 12 hours where they are on a clock, so rain at four is at the 4. Longer strokes are heavier rain, dots are snow. Turn the hand with a finger; a dotted line stays where now is.
   - **The window:** the next 6 hours as a chart. Rain falls into it like water, snow piles up, and lightning strikes at the worst of a thunderstorm.
+
+  Rainmate always opens on the main screen, and a tap opens the way you chose last.
 
   Anything fainter is a few drops at most, or rain that's unlikely.
 - **Places:** search for other places and switch between them. The list button opens them; "Here" is always first.
@@ -25,6 +27,8 @@ Everything else comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), whi
 
 Yesterday comes from the same weather models as the forecast, so it's an estimate, not a measurement. Rainmate leaves the week ahead, wind, UV and sunrise to Light's own Weather tool.
 
+The street is chosen on the phone, from a list of cities with 200,000 people or more in `Cities.kt`. It comes from [Wikidata](https://www.wikidata.org) (CC0), so nothing extra is sent anywhere.
+
 Alerts come from a `LightWork` job that runs about every 15 minutes. Android decides exactly when, so an alert can be late. There's no push.
 
 | File | What it does |
@@ -35,6 +39,7 @@ Alerts come from a `LightWork` job that runs about every 15 minutes. Android dec
 | `Curve.kt` | The chart's height scale and smooth line |
 | `Track.kt` | The forecast as the four views use it, in hours from now |
 | `WalkView.kt`, `Mates.kt`, `ClockView.kt`, `WindowView.kt` | The four views |
+| `Street.kt`, `Cities.kt` | The streets behind the walkers, and which one suits a place |
 | `Sketch.kt`, `Pens.kt`, `ViewIcons.kt` | Drawing: shapes and labels, many lines at once, and the icons |
 | `RainOnWords.kt` | Rain, snow and lightning landing on the text |
 | `Yesterday.kt` | Yesterday's rain and temperature, and the comparison with today |
