@@ -101,8 +101,10 @@ private fun Path.tufts(points: FloatArray) {
 
 private fun Sketch.dogHead(pose: Pose, snow: Boolean) {
     // in its mouth: a stick when it's dry, an umbrella when it rains
-    if (pose.open < 0.5f) {
-        placed(16f, 10f, -0.05f) {
+    // the stick shrinks away before the umbrella grows
+    val stick = 1 - pose.open / 0.15f
+    if (stick > 0) {
+        placed(16f, 10f, -0.05f, stick) {
             line(-34f, 5f, 30f, -3f, 3f)
             stroke(2.8f) { arc(-34f, 0f, 5f, HALF_TURN / 2, HALF_TURN, true) }
             cut(1f) {
@@ -112,7 +114,9 @@ private fun Sketch.dogHead(pose: Pose, snow: Boolean) {
             }
         }
     } else {
-        placed(17f, 9f, -0.42f - pose.flipped * 0.06f) { umbrella(96f, 72f, 32f, pose, snow) }
+        placed(17f, 9f, -0.42f - pose.flipped * 0.06f, (-stick * 0.3f).coerceAtMost(1f)) {
+            umbrella(96f, 72f, 32f, pose, snow)
+        }
     }
     cut(1f) {
         moveTo(-17f, 12f)

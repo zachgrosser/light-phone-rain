@@ -53,7 +53,7 @@ fun Sketch.walk(mate: Mate, street: Street, track: Track, from: Float, moved: Fl
         street(track, ground, ::x, ::hours)
         val wind = if (track.counts(from)) 0.4f + track.level(from) * 1.4f else 0.2f
         placed(WALKER_X, ground - 1 - snowHere, 0f, PEOPLE) {
-            mates(mate, from * HOUR_WIDE / 57 / PEOPLE, pose, wind, track.kind(from) == Kind.Snow)
+            mates(mate, from * HOUR_WIDE / 42 / PEOPLE, pose, wind, track.kind(from) == Kind.Snow)
         }
     }
     for (hour in ceil(hours(0f)).toInt()..hours(PAGE_WIDTH).toInt()) {

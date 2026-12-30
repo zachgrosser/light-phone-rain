@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.first
 private const val HOUR_MS = 3_600_000L
 private const val WINDOW_HOURS = 6
 private const val MOVING_SECONDS = 9f
-private const val PLAYED_HOURS_PER_SECOND = 0.5f
+private const val PLAYED_HOURS_PER_SECOND = 0.6f
 private const val SLOW_FRAME_NANOS = 30_000_000L
 
 // what the Light Phone III sends when the wheel turns
@@ -154,7 +154,7 @@ class Motion(private val track: Track) {
         return (1 - still * still) * 5 + ahead * 0.9f
     }
 
-    val pose: Pose get() = Pose(open, flipped, stride, sin(left * 13) * left / MOVING_SECONDS)
+    val pose: Pose get() = Pose(smooth(open), smooth(flipped), stride, sin(left * 13) * left / MOVING_SECONDS)
 
     fun play() {
         playing = !playing && track.furthest > 0
@@ -209,9 +209,9 @@ class Motion(private val track: Track) {
         val at = track.now + ahead
         val openTo = if (track.counts(at)) 1f else 0f
         val flipTo = if (stormy()) 1f else 0f
-        val strideTo = if (abs(ahead - before) > 0.0008f) 1f else STANDING
-        open = ease(open, openTo, seconds * 9)
-        flipped = ease(flipped, flipTo, seconds * 10)
+        val strideTo = if (abs(ahead - before) > 0.0008f) WALKING else STANDING
+        open = towards(open, openTo, seconds / OPENING_SECONDS)
+        flipped = towards(flipped, flipTo, seconds / FLIPPING_SECONDS)
         stride = ease(stride, strideTo, seconds * 7)
         settling = open != openTo || flipped != flipTo || stride != STANDING
     }
@@ -224,8 +224,15 @@ class Motion(private val track: Track) {
     private fun ease(from: Float, to: Float, part: Float, close: Float = 0.004f) =
         if (abs(to - from) < close) to else from + (to - from) * part.coerceAtMost(1f)
 
+    private fun towards(from: Float, to: Float, most: Float) = from + (to - from).coerceIn(-most, most)
+
+    private fun smooth(part: Float) = part * part * (3 - 2 * part)
+
     private companion object {
         const val STANDING = 0.38f
+        const val WALKING = 0.8f
+        const val OPENING_SECONDS = 1.1f
+        const val FLIPPING_SECONDS = 0.6f
     }
 }
 
