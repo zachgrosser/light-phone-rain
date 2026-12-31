@@ -113,6 +113,24 @@ fun outlook(forecast: Forecast, nowMs: Long, imperial: Boolean): Outlook {
     }
 }
 
+// What the notification was for, and what to do about it. Without rain ahead there's nothing to do.
+fun toldLine(told: Told, forecast: Forecast, nowMs: Long): String {
+    val horizon = forecast.horizon(nowMs)
+    if (!outlook(forecast, nowMs, imperial = false).rainPossible) return told.label
+    val ahead = forecast.timeline(nowMs, horizon).filter { it.counts }
+    val weather = ahead.ifEmpty { null }?.weather()
+    val advice = when {
+        weather?.kind == Kind.Thunder -> "there may be thunder"
+        weather?.kind == Kind.FreezingRain -> "careful, it may be icy"
+        weather?.kind == Kind.Snow -> "wrap up warm"
+        forecast.tooWindy(nowMs) -> "you might want a raincoat"
+        weather == null || weather.intensity == Intensity.Light -> "might need an umbrella"
+        else -> "take an umbrella"
+    }
+    val today = if (told == Told.Morning && forecast.localTime(nowMs).hour < EVENING) " today" else ""
+    return "${told.label}: $advice$today"
+}
+
 private fun Forecast.nextHour(ms: Long): Long {
     val hour = localTime(ms).withMinute(0).withSecond(0).withNano(0)
     return if (hour.toMs() == ms) ms else hour.plusHours(1).toMs()

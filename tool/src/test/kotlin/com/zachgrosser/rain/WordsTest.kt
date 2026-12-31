@@ -135,6 +135,22 @@ class WordsTest {
         copy(soon = soon.map { it.copy(kind = kind) }, hours = hours.map { it.copy(kind = kind) })
 
     @Test
+    fun theNotificationSaysWhatToDo() {
+        val now = at(9)
+        fun line(told: Told, mm: Double, kind: Kind = Kind.Rain, gust: Double = 20.0, nowMs: Long = now) =
+            toldLine(told, forecast(nowMs, today = mapOf(15 to mm, 21 to mm)).with(kind).copy(gusts = listOf(Gust(at(15), gust))), nowMs)
+        assertEquals("Morning forecast: might need an umbrella today", line(Told.Morning, 1.0))
+        assertEquals("Morning forecast: take an umbrella today", line(Told.Morning, 4.0))
+        assertEquals("Morning forecast: wrap up warm today", line(Told.Morning, 1.0, Kind.Snow))
+        assertEquals("Morning forecast: careful, it may be icy today", line(Told.Morning, 1.0, Kind.FreezingRain))
+        assertEquals("Morning forecast: there may be thunder today", line(Told.Morning, 1.0, Kind.Thunder))
+        assertEquals("Morning forecast: you might want a raincoat today", line(Told.Morning, 4.0, gust = 80.0))
+        assertEquals("Morning forecast: might need an umbrella", line(Told.Morning, 1.0, nowMs = at(19)))
+        assertEquals("A little heads-up: might need an umbrella", line(Told.Rain, 1.0))
+        assertEquals("Morning forecast", toldLine(Told.Morning, forecast(at(9), chance = 0), at(9)))
+    }
+
+    @Test
     fun namesWhatFalls() {
         val now = at(14, 20)
         fun headline(kind: Kind, mm: Double) =

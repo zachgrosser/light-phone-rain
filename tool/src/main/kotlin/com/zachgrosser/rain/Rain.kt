@@ -133,6 +133,9 @@ data class Summary(val headline: String, val detail: String?)
 
 data class Notice(val title: String, val text: String)
 
+// LightOS only shows an asterisk, so the app says what it was for.
+enum class Told(val label: String) { Morning("Morning forecast"), Rain("A little heads-up") }
+
 // The spell of rain that's coming or falling, and when the last notification went out.
 @Serializable
 data class AlertState(val startMs: Long? = null, val endMs: Long? = null, val toldMs: Long? = null) {

@@ -84,12 +84,18 @@ fun warningLine(forecast: Forecast, nowMs: Long): String? {
 // Only when it's extreme, and no official warning says so already.
 fun windLine(forecast: Forecast, nowMs: Long, imperial: Boolean): String? {
     if (forecast.warningsAt(nowMs).any { it.startMs < nowMs + DAY_MS && WINDY.containsMatchIn(it.title) }) return null
-    val horizon = forecast.horizon(nowMs)
-    val worst = forecast.gusts.filter { it.atMs > nowMs && it.atMs <= horizon }.maxByOrNull { it.kmh } ?: return null
+    val worst = forecast.worstGust(nowMs) ?: return null
     if (worst.kmh < EXTREME_KMH) return null
     val speed = if (imperial) "${rounded(worst.kmh / KM_PER_MILE)} mph" else "${rounded(worst.kmh)} km/h"
     val advice = if (worst.kmh >= DANGEROUS_KMH) "Better stay inside." else "Too windy for an umbrella."
     return "Gusts up to $speed around ${formatTime(worst.atMs, forecast.utcOffsetSeconds)}. $advice"
 }
+
+private fun Forecast.worstGust(nowMs: Long): Gust? {
+    val horizon = horizon(nowMs)
+    return gusts.filter { it.atMs > nowMs && it.atMs <= horizon }.maxByOrNull { it.kmh }
+}
+
+internal fun Forecast.tooWindy(nowMs: Long): Boolean = (worstGust(nowMs)?.kmh ?: 0.0) >= EXTREME_KMH
 
 private fun rounded(speed: Double) = (speed / 5).roundToInt() * 5
