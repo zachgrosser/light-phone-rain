@@ -59,6 +59,8 @@ class WarningsTest {
     fun windIsNotSaidTwice() {
         val gusts = listOf(3 to 83.0)
         assertNull(windLine(forecast(listOf(warning("High Wind Warning")), gusts), NOW, false))
+        assertNull(windLine(forecast(listOf(warning("winter storm warning")), gusts), NOW, false))
         assertEquals(true, windLine(forecast(listOf(warning("code yellow for fog")), gusts), NOW, false) != null)
+        assertEquals(true, windLine(forecast(listOf(warning("code yellow for thunderstorms")), gusts), NOW, false) != null)
     }
 }

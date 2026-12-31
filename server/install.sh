@@ -30,7 +30,7 @@ mkdir -p "$APP"
 [ -x "$APP/venv/bin/python" ] || python3 -m venv "$APP/venv"
 # Ready-made packages only: building these on a Pi takes very long.
 "$APP/venv/bin/pip" install --quiet --only-binary=:all: -r requirements.txt
-install -m 644 server.py source.py agent.py radar.py knmi.py dwd.py eccc.py alerts.py "$APP/"
+install -m 644 server.py source.py agent.py radar.py knmi.py dwd.py eccc.py alerts.py storm.py "$APP/"
 install -m 644 drizzle-radar.service /etc/systemd/system/
 
 systemctl daemon-reload

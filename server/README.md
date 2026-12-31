@@ -48,6 +48,19 @@ GET /v1/warnings?lat=52.37&lon=4.90
 | The United States | [api.weather.gov](https://www.weather.gov/documentation/services-web-api), one place at a time | Minor ones, and anything that isn't weather |
 | Canada | [Weather alerts](https://eccc-msc.github.io/open-data/en/msc-data/alerts/readme_alerts-geomet/), one place at a time, at most 20,000 a day | Statements |
 
+The same answer has lightning and hail, when there are any. Neither is a forecast.
+
+```
+{"warnings": [], "lightning": {"km": 1, "at": 1798716600}, "hail": {"percent": 26, "at": 1798716600}}
+```
+
+| What | From | When |
+| --- | --- | --- |
+| Lightning in Europe | EUMETSAT's [Accumulated Flash Area](https://user.eumetsat.int/catalogue/EO:EUM:DAT:0687) (CC BY 4.0), drawn by EUMETView. A map of Europe every 5 minutes, about 10 minutes late. | Within 40 km, on the last four maps |
+| Hail in the Netherlands | KNMI's [`radar_hail_warning_5min` 1.0](https://dataplatform.knmi.nl/dataset/radar-hail-warning-5min-1-0) (CC BY 4.0) | A chance of 20% or more within 10 km |
+
+The server checks for new maps every minute. If they're missing, the answer just doesn't mention lightning or hail.
+
 `GET /health` says whether KNMI's radar is recent.
 
 ## Privacy

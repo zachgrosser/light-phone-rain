@@ -49,6 +49,11 @@ data class Forecast(
     val gusts: List<Gust> = emptyList(),
     // null when they couldn't be looked up
     val warnings: List<Warning>? = null,
+    // hours when DWD's model has thunder; the end of each one
+    val maybeThunder: List<Long> = emptyList(),
+    val lightning: Lightning? = null,
+    // when the radar saw hail nearby
+    val hailMs: Long? = null,
 )
 
 @Serializable
@@ -70,6 +75,12 @@ internal data class OpenMeteoSeries(
 )
 
 // Open-Meteo stamps rain with the end of the period it covers. Temperatures and daylight are for the exact time.
+internal fun OpenMeteoResponse.thunderHours(): List<Long> = hourly?.let { series ->
+    series.time.zip(series.weatherCode)
+        .filter { (_, code) -> kindOf(code) == Kind.Thunder }
+        .map { (time, _) -> LocalDateTime.parse(time).toInstant(ZoneOffset.ofTotalSeconds(utcOffsetSeconds)).toEpochMilli() }
+}.orEmpty()
+
 internal fun OpenMeteoResponse.toForecast(latitude: Double, longitude: Double, fetchedAtMs: Long): Forecast {
     val offset = ZoneOffset.ofTotalSeconds(utcOffsetSeconds)
     fun toMs(time: String) = LocalDateTime.parse(time).toInstant(offset).toEpochMilli()

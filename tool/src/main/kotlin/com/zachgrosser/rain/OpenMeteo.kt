@@ -17,8 +17,9 @@ import java.util.Locale
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 
-const val APP_VERSION = "0.9.3"
+const val APP_VERSION = "0.10.0"
 private const val FORECAST_TIMEOUT_MS = 15_000L
+private const val THUNDER_TIMEOUT_MS = 6_000L
 private const val USER_AGENT = "Rainmate/$APP_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 
 class RateLimitedException : Exception("Open-Meteo asked us to slow down")
@@ -55,6 +56,18 @@ object OpenMeteo {
             )
             withTimeout(FORECAST_TIMEOUT_MS) { http.get(url).orThrow().body<OpenMeteoResponse>() }.toForecast(lat, lon, nowMs)
         }
+
+    // Most national models, like KNMI's, never say anything about thunder. DWD's does.
+    suspend fun fetchThunder(latitude: Double, longitude: Double): List<Long> = runCatching {
+        val url = String.format(
+            Locale.ROOT,
+            "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
+                "&hourly=weather_code&models=icon_d2&forecast_days=2&timezone=auto",
+            latitude,
+            longitude,
+        )
+        withTimeout(THUNDER_TIMEOUT_MS) { http.get(url).orThrow().body<OpenMeteoResponse>() }.thunderHours()
+    }.getOrDefault(emptyList())
 
     suspend fun searchPlaces(query: String): Result<List<Place>> = runCatching {
         http.get("https://geocoding-api.open-meteo.com/v1/search") {

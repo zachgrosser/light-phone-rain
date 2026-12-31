@@ -14,7 +14,7 @@ private const val KM_PER_MILE = 1.609344
 
 private const val DAY_MS = 24 * 60 * 60_000L
 
-private val WINDY = Regex("wind|gust|gale|storm|hurricane|tornado", RegexOption.IGNORE_CASE)
+private val WINDY = Regex("wind|gust|gale|(?<!thunder)storm|hurricane|tornado", RegexOption.IGNORE_CASE)
 private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
 
 // An official warning. title and text are the weather service's own words.
@@ -31,7 +31,11 @@ data class Warning(
 )
 
 @Serializable
-internal data class WarningsResponse(val warnings: List<Item>) {
+internal data class WarningsResponse(
+    val warnings: List<Item>? = null,
+    val lightning: Flash? = null,
+    val hail: Hail? = null,
+) {
     // times are in seconds
     @Serializable
     data class Item(
@@ -44,7 +48,13 @@ internal data class WarningsResponse(val warnings: List<Item>) {
         val end: Long? = null,
     )
 
-    fun toWarnings() = warnings.map {
+    @Serializable
+    data class Flash(val km: Int, val at: Long)
+
+    @Serializable
+    data class Hail(val at: Long)
+
+    fun toWarnings() = warnings?.map {
         Warning(it.by, it.level, it.title, it.text, it.issued * 1000, it.start * 1000, it.end?.let { end -> end * 1000 })
     }
 }
