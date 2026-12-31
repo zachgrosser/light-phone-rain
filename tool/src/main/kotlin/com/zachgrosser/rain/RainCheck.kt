@@ -44,6 +44,8 @@ private suspend fun checkRain(context: SealedLightContext) {
     val outlook = outlook(forecast, nowMs, settings.imperial)
     val notice = Notice(outlook.headline, outlook.detail)
 
+    if (!store.alertState().toldWithin(OLD_NEWS_MS, nowMs)) notifications.cancel()
+
     if (settings.rainAlerts) {
         when (val action = decideRainAlert(nowcast(forecast, nowMs), nowMs, store.alertState(), notice)) {
             is AlertAction.Post -> {

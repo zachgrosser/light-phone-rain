@@ -137,8 +137,12 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
     private var shows by mutableIntStateOf(0)
 
     override fun willShow() {
+        lightContext.notifications.cancel()
         shows++
     }
+
+    // one that came in while the app was open has been seen too
+    override fun onAppPause() = lightContext.notifications.cancel()
 
     @Composable
     override fun Content() {

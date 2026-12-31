@@ -29,6 +29,9 @@ const val ALERT_LEAD_MS = 60 * MINUTE_MS
 // On a day with showers, one alert is enough for this long.
 const val QUIET_MS = 4 * 60 * MINUTE_MS
 
+// A notification nobody opened goes away after this long.
+const val OLD_NEWS_MS = 12 * 60 * MINUTE_MS
+
 // How long after the chosen time the morning forecast can still go out, in case the phone was off.
 private const val MORNING_GRACE_MINUTES = 180L
 

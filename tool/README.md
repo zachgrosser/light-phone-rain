@@ -17,6 +17,8 @@ A Light Phone tool that tells you when rain is on the way.
 - **Rain alerts:** a notification when rain is less than an hour away, at most once every 4 hours. The morning forecast counts too. Only for where you are, not for saved places.
 - **Morning forecast:** at a time you choose, a notification on days when rain is possible.
 
+Opening Rainmate clears the notification. One that's never opened goes away after 12 hours.
+
 Tool id `com.zachgrosser.rain`, shown as Rainmate.
 
 ## How it works
