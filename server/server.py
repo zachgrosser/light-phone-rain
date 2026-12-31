@@ -16,6 +16,7 @@ from eccc import NorthAmerica
 from knmi import Knmi
 from radar import STEP, read_knmi, read_range
 from source import Unavailable, answer_from, now
+from storm import Hail, Lightning
 
 log = logging.getLogger("drizzle-radar")
 
@@ -85,7 +86,7 @@ class Netherlands:
             time.sleep(wait)
 
 
-def answer(sources, target, warnings=None):
+def answer(sources, target, warnings=None, storm=None):
     """The HTTP status and JSON for a request. The first source that sees the place answers."""
     url = urlsplit(target)
     if url.path == "/health":
@@ -104,10 +105,12 @@ def answer(sources, target, warnings=None):
     if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
         return 400, {"error": "lat or lon is out of bounds"}
     if url.path == "/v1/warnings":
+        found = {name: near for name, one in (storm or {}).items() if (near := one.near(latitude, longitude))}
         try:
-            return 200, {"warnings": warnings.at(latitude, longitude)}
+            found["warnings"] = warnings.at(latitude, longitude)
         except Unavailable:
-            return 503, {"error": "no recent warnings"}
+            pass
+        return (200, found) if found else (503, {"error": "no recent warnings"})
     missing = False
     for source in sources:
         try:
@@ -128,12 +131,13 @@ def answer(sources, target, warnings=None):
 class Handler(BaseHTTPRequestHandler):
     sources = ()
     warnings = None
+    storm = None
     timeout = 10
     server_version = "RainmateRadar"
     sys_version = ""
 
     def do_GET(self):
-        status, body = answer(self.sources, self.path, self.warnings)
+        status, body = answer(self.sources, self.path, self.warnings, self.storm)
         data = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -161,6 +165,9 @@ def main():
     threading.Thread(target=germany.run, daemon=True).start()
     Handler.sources = [netherlands, germany, NorthAmerica()]
     Handler.warnings = Warnings(knmi)
+    Handler.storm = {"lightning": Lightning(), "hail": Hail(knmi)}
+    for watcher in Handler.storm.values():
+        threading.Thread(target=watcher.run, daemon=True).start()
     port = int(os.environ.get("PORT", "8377"))
     log.info("Listening on 127.0.0.1:%d", port)
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

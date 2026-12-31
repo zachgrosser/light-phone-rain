@@ -9,10 +9,12 @@ from datetime import datetime, timedelta, timezone
 
 import h5py
 import numpy as np
+from PIL import Image
 
 import alerts
 import eccc
 import server
+import storm
 from dwd import Germany
 from radar import OUT_OF_RANGE, read_dwd, read_knmi, read_range
 from source import Unavailable
@@ -379,6 +381,104 @@ class WarningsTest(unittest.TestCase):
         self.assertEqual((2, "orange winter storm warning"), (one["level"], one["title"]))
         canada.asked = alerts.MOST_CANADA_PER_DAY
         self.assertRaises(Unavailable, canada, 43.65, -79.38)
+
+
+CAPABILITIES = '<Layer><Dimension name="time" default="{}" units="ISO8601">'
+
+
+def lightning_map(*places):
+    pixels = np.zeros((950, 1750, 4), dtype=np.uint8)
+    for latitude, longitude in places:
+        pixels[int((72 - latitude) * 25), int((longitude + 25) * 25)] = (255, 200, 0, 255)
+    buffer = io.BytesIO()
+    Image.fromarray(pixels).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+class FakeSky:
+    """maps has the places with lightning, the newest first."""
+
+    def __init__(self, *maps, age=timedelta(minutes=8)):
+        self.newest = (datetime.now(timezone.utc) - age).replace(microsecond=0)
+        self.maps = maps
+        self.asked = 0
+
+    def __call__(self, query):
+        self.asked += 1
+        if query["request"] == "GetCapabilities":
+            return CAPABILITIES.format(self.newest.strftime("%Y-%m-%dT%H:%M:%SZ")).encode()
+        time = datetime.strptime(query["time"], "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=timezone.utc)
+        i = (self.newest - time) // timedelta(minutes=5)
+        return lightning_map(*(self.maps[i] if i < len(self.maps) else ()))
+
+
+class FakeHail:
+    def __init__(self, percent, age=timedelta(minutes=4)):
+        self.time = datetime.now(timezone.utc) - age
+        self.data = np.zeros((765, 700), dtype=np.uint8)
+        self.data[AMSTERDAM[0] + 6, AMSTERDAM[1]] = round((percent + 0.393701) / 0.393701)
+
+    def latest_hail(self):
+        return f"RAD_NL25_HAW_NA_{self.time:%Y%m%d%H%M}.h5"
+
+    def hail(self, name):
+        data = radar_file([self.data], self.time, b"GEO = 0.393701 * PV + -0.393701")
+        return data
+
+
+def watching(watcher):
+    try:
+        watcher.update()
+    except OSError:
+        pass
+    return watcher
+
+
+class StormTest(unittest.TestCase):
+    def test_lightning_says_how_far_and_when(self):
+        sky = FakeSky([(52.37, 5.2), (48.8, 2.3)])
+        found = watching(storm.Lightning(sky)).near(52.37, 4.9)
+        self.assertAlmostEqual(20, found["km"], delta=2)
+        self.assertEqual(int((sky.newest + timedelta(minutes=5)).timestamp()), found["at"])
+
+    def test_an_earlier_map_counts_too(self):
+        sky = FakeSky([], [(52.4, 4.9)])
+        self.assertEqual(int(sky.newest.timestamp()), watching(storm.Lightning(sky)).near(52.37, 4.9)["at"])
+
+    def test_no_lightning_when_far_away_or_long_ago(self):
+        self.assertIsNone(watching(storm.Lightning(FakeSky([(53.3, 6.5)]))).near(52.37, 4.9))
+        self.assertIsNone(watching(storm.Lightning(FakeSky([(52.4, 4.9)], age=timedelta(hours=1)))).near(52.37, 4.9))
+        self.assertIsNone(watching(storm.Lightning(FakeSky([(40.7, -24.9)]))).near(40.7, -74))
+
+    def test_only_new_maps_are_downloaded(self):
+        sky = FakeSky([(52.4, 4.9)])
+        lightning = storm.Lightning(sky)
+        lightning.update()
+        self.assertEqual(1 + storm.MAPS, sky.asked)
+        lightning.update()
+        self.assertEqual(2 + storm.MAPS, sky.asked)
+        sky.newest += timedelta(minutes=5)
+        lightning.update()
+        self.assertEqual((4 + storm.MAPS, storm.MAPS), (sky.asked, len(lightning.maps)))
+
+    def test_hail(self):
+        self.assertEqual(26, watching(storm.Hail(FakeHail(26))).near(52.37, 4.9)["percent"])
+        self.assertIsNone(watching(storm.Hail(FakeHail(12))).near(52.37, 4.9))
+        self.assertIsNone(watching(storm.Hail(FakeHail(26))).near(52.1, 4.9))
+        self.assertIsNone(watching(storm.Hail(FakeHail(26, age=timedelta(minutes=30)))).near(52.37, 4.9))
+        self.assertIsNone(watching(storm.Hail(FakeHail(26))).near(52.52, 13.4))
+
+    def test_the_answer_works_without_one_of_them(self):
+        def broken(query):
+            raise OSError
+        path = "/v1/warnings?lat=52.37&lon=4.9"
+        ask = lambda warnings, sky: server.answer([], path, alerts.Warnings(FakeWarnings(warnings)), {"lightning": watching(storm.Lightning(sky))})
+        nothing = {"warnings": []}
+        self.assertEqual((200, nothing), ask(nothing, broken))
+        self.assertEqual((200, nothing), ask(nothing, FakeSky()))
+        status, body = ask(None, FakeSky([(52.4, 4.9)]))
+        self.assertEqual((200, ["lightning"]), (status, list(body)))
+        self.assertEqual(503, ask(None, broken)[0])
 
 
 if __name__ == "__main__":

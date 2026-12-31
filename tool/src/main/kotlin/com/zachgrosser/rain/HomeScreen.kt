@@ -305,7 +305,7 @@ fun HomeContent(
                                 .padding(start = unit, end = unit, top = unit * 0.75f),
                         )
                     }
-                    windLine(forecast, nowMs, imperial)?.let {
+                    listOfNotNull(stormLine(forecast, nowMs, imperial), windLine(forecast, nowMs, imperial)).forEach {
                         LightText(
                             text = it,
                             variant = LightTextVariant.Copy,

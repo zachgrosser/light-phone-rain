@@ -34,6 +34,9 @@ If there's no radar, or the server can't be reached, Rainmate uses Open-Meteo in
 The main screen also mentions:
 
 - **Wind,** when gusts of 75 km/h or more are expected.
+- **Thunder,** as "Maybe thunder between 14:00 and 17:00", in and around Germany. It comes from DWD's ICON-D2 model through Open-Meteo, because KNMI's never has any.
+- **Lightning,** when a satellite saw it within 40 km in the last half hour, in Europe.
+- **Hail,** when KNMI's radar gives it a chance of 20% or more within 10 km, in the Netherlands.
 - **Official warnings,** for the Netherlands (KNMI), Germany (DWD), the United States (NWS) and Canada. They come through the same server, in the words of the service that issued them. Tap one to read all of it. There are no notifications for them.
 
 Everything else comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), which uses national weather services' models and picks the most detailed one for each place. Location comes from the Light dashboard, or the phone's location if there isn't one, rounded to two decimals (about a kilometer) before it's sent. Place search is Open-Meteo's too, with names from [GeoNames](https://www.geonames.org) (CC BY 4.0).
@@ -59,6 +62,7 @@ Alerts come from a `LightWork` job that runs about every 15 minutes. Android dec
 | `Yesterday.kt` | Yesterday's rain and temperature, and the comparison with today |
 | `Places.kt` | Saved places and search results |
 | `OpenMeteo.kt` | The requests to Open-Meteo |
+| `Storm.kt` | Thunder, lightning and hail |
 | `Warnings.kt`, `WarningsScreen.kt` | Extreme wind, and official weather warnings |
 | `Radar.kt`, `RadarServer.kt` | The radar, where there is any, and how it's combined with Open-Meteo |
 | `Store.kt` | Settings, places, location and the last forecast, in the SDK's DataStore |

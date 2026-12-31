@@ -239,6 +239,10 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "Germany: Deutscher Wetterdienst (https://www.dwd.de), under CC BY 4.0, averaged over 3 by 3 km.\n\n" +
         "The United States and Canada: Data Source: Environment and Climate Change Canada " +
         "(https://eccc-msc.github.io/open-data/en/licence/), turned from mm per hour into mm.",
+    "Thunder and hail" to "\"Maybe thunder\" comes from Deutscher Wetterdienst's model, through Open-Meteo, for " +
+        "Germany and the countries around it. It misses some storms and sometimes there's none.\n\n" +
+        "Lightning in Europe is seen by satellite, about 10 minutes later: contains modified EUMETSAT Meteosat " +
+        "data 2026, under CC BY 4.0. Hail in the Netherlands comes from KNMI's radar, under CC BY 4.0.",
     "Wind" to "Rainmate mentions wind when gusts of 75 km/h (47 mph) or more are expected.",
     "Warnings" to "Official weather warnings are shown for the Netherlands, Germany, the United States and Canada, " +
         "in the words of the service that issued them: KNMI, Deutscher Wetterdienst (through Bright Sky), the US " +
@@ -251,7 +255,7 @@ private val ABOUT: List<Pair<String?, String>> = listOf(
         "where you are.",
     "Location" to "Rainmate uses the location set on your Light dashboard, or the phone's location if " +
         "there isn't one. It's rounded to about a kilometer and sent to " +
-        "Open-Meteo. In and around the Netherlands, Belgium, Germany, the United States and Canada it's also " +
+        "Open-Meteo. In Europe, the United States and Canada it's also " +
         "sent to Rainmate's own radar server, through Cloudflare. That server never writes it down. For " +
         "warnings, and for radar in North America, it asks the weather service or Bright Sky about the place, " +
         "without saying who's asking, and remembers the answer for a few minutes.",

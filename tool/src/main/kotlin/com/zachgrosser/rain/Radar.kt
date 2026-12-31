@@ -22,6 +22,10 @@ private val radarBoxes = listOf(
 fun mayHaveRadar(latitude: Double, longitude: Double): Boolean =
     radarBoxes.any { latitude in it.latitudes && longitude in it.longitudes }
 
+// The satellite sees lightning in all of Europe.
+fun mayHaveWarnings(latitude: Double, longitude: Double): Boolean =
+    mayHaveRadar(latitude, longitude) || (latitude in 34.0..72.0 && longitude in -25.0..45.0)
+
 @Serializable
 internal data class RadarResponse(
     val issued: Long,
