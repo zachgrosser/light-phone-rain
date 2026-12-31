@@ -44,15 +44,22 @@ private suspend fun checkRain(context: SealedLightContext) {
     val outlook = outlook(forecast, nowMs, settings.imperial)
     val notice = Notice(outlook.headline, outlook.detail)
 
+    if (!store.alertState().toldWithin(OLD_NEWS_MS, nowMs)) {
+        notifications.cancel()
+        store.takeTold()
+    }
+
     if (settings.rainAlerts) {
         when (val action = decideRainAlert(nowcast(forecast, nowMs), nowMs, store.alertState(), notice)) {
             is AlertAction.Post -> {
+                store.saveTold(Told.Rain)
                 notifications.show(action.notice)
                 store.saveAlertState(action.state)
             }
             is AlertAction.Save -> store.saveAlertState(action.state)
             is AlertAction.Clear -> {
                 notifications.cancel()
+                store.takeTold()
                 store.saveAlertState(action.state)
             }
             AlertAction.None -> Unit
@@ -65,6 +72,7 @@ private suspend fun checkRain(context: SealedLightContext) {
         val state = store.alertState()
         // a rain alert from just now says enough
         if (outlook.rainPossible && !state.toldWithin(ALERT_LEAD_MS, nowMs)) {
+            store.saveTold(Told.Morning)
             notifications.show(notice)
             store.saveAlertState(state.copy(toldMs = nowMs))
         }

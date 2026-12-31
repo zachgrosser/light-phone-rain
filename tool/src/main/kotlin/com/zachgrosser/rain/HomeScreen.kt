@@ -23,6 +23,7 @@ import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.checkPermission
 import com.thelightphone.sdk.rememberPermissionRequestLauncher
 import com.thelightphone.sdk.shared.LightServiceMethod
@@ -66,6 +67,10 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state
 
+    // apart from the state above, which starts over for every place
+    private val _told = MutableStateFlow<Told?>(null)
+    val told: StateFlow<Told?> = _told
+
     // so a "no" isn't asked again every time the screen shows
     var askedForNotifications = false
 
@@ -76,6 +81,19 @@ class HomeViewModel(private val store: Store) : LightViewModel<Unit>() {
             val saved = store.forecast()
             _state.update { if (it.place == null && it.forecast == null) it.copy(forecast = saved) else it }
         }
+    }
+
+    override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
+        viewModelScope.launch { store.takeTold()?.let { _told.value = it } }
+    }
+
+    override fun onScreenHide(screen: SimpleLightScreen<Unit>) {
+        _told.value = null
+    }
+
+    override fun onAppPause() {
+        _told.value = null
+        viewModelScope.launch { store.takeTold() }
     }
 
     // The screen refreshes whenever it shows, so this only has to switch.
@@ -137,12 +155,17 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
     private var shows by mutableIntStateOf(0)
 
     override fun willShow() {
+        lightContext.notifications.cancel()
         shows++
     }
+
+    // one that came in while the app was open has been seen too
+    override fun onAppPause() = lightContext.notifications.cancel()
 
     @Composable
     override fun Content() {
         val state by viewModel.state.collectAsState()
+        val told by viewModel.told.collectAsState()
         val store = remember { Store(lightContext.dataStore) }
         val settings by store.settings.collectAsState(initial = null)
         val askLocation = rememberPermissionRequestLauncher(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -165,6 +188,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
             val imperial = settings?.imperial ?: false
             HomeContent(
                 state = state,
+                told = told,
                 imperial = imperial,
                 shows = shows,
                 onChart = { forecast, nowMs -> navigateTo({ ChartScreen(it, forecast, nowMs, imperial, settings?.view ?: ChartView.Dog, viewModel::setView) }) },
@@ -187,6 +211,7 @@ private suspend fun granted(permission: String): Boolean =
 @Composable
 fun HomeContent(
     state: HomeState,
+    told: Told?,
     imperial: Boolean,
     // goes up each time the screen shows, so the rain starts again
     shows: Int,
@@ -231,6 +256,8 @@ fun HomeContent(
             state.problem != null -> state.problem
             state.loading && nowMs - forecast.fetchedAtMs > STALE_AFTER_MS -> "Updating…"
             state.place != null && offset != phoneOffset -> "It's ${formatTime(nowMs, offset)} there"
+            // notifications are only for where the user is
+            state.place == null && told != null -> toldLine(told, forecast, nowMs)
             else -> null
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {

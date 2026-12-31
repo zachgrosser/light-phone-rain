@@ -17,7 +17,7 @@ import java.util.Locale
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 
-const val APP_VERSION = "0.9.1"
+const val APP_VERSION = "0.9.3"
 private const val FORECAST_TIMEOUT_MS = 15_000L
 private const val USER_AGENT = "Rainmate/$APP_VERSION (https://github.com/zachgrosser/light-phone-rain)"
 

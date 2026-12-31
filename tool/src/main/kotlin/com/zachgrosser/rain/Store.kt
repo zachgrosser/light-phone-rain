@@ -42,6 +42,7 @@ class Store(private val dataStore: DataStore<Preferences>) {
         val imperial = booleanPreferencesKey("imperial")
         val view = stringPreferencesKey("chart_view")
         val places = stringPreferencesKey("places")
+        val told = stringPreferencesKey("told")
         val lastMorning = stringPreferencesKey("last_morning")
     }
 
@@ -119,6 +120,18 @@ class Store(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveAlertState(state: AlertState) =
         dataStore.edit { it[Keys.alertState] = json.encodeToString(state) }
+
+    suspend fun saveTold(told: Told) = dataStore.edit { it[Keys.told] = told.name }
+
+    // What the last notification was for, if it hasn't been seen yet.
+    suspend fun takeTold(): Told? {
+        var told: Told? = null
+        dataStore.edit { prefs ->
+            told = Told.entries.firstOrNull { it.name == prefs[Keys.told] }
+            prefs.remove(Keys.told)
+        }
+        return told
+    }
 
     suspend fun lastMorning(): LocalDate? =
         dataStore.data.first()[Keys.lastMorning]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
